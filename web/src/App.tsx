@@ -10,6 +10,9 @@ import {
   WasteHistoryItem,
   ScanExtractionResult,
   ScanCommitOperation,
+  MealPlanItem,
+  CopilotMessage,
+  CopilotActionSuggestion,
 } from './types';
 import {
   addDaysToISO,
@@ -20,6 +23,26 @@ import {
 import { api } from './services/api';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAuth } from './hooks/useAuth';
+import {
+  answerCopilotLocally,
+  computeReplenishmentPredictions,
+  generateDashboardInsights,
+  recommendRecipes,
+} from './services/intelligenceEngine';
+import {
+  addCloudMealPlanItem,
+  deleteCloudMealPlanItem,
+  fetchCloudMealPlan,
+  loadGuestMealPlan,
+  saveGuestMealPlan,
+  updateCloudMealPlanItem,
+} from './services/mealPlanRepository';
+import {
+  fetchCloudCopilotMessages,
+  loadGuestCopilotMessages,
+  saveCloudCopilotMessage,
+  saveGuestCopilotMessages,
+} from './services/copilotRepository';
 import {
   addCloudInventoryItem,
   applyLocalScanOperations,
@@ -65,6 +88,8 @@ import { RecipesScreen } from './screens/RecipesScreen';
 import { ShoppingListScreen } from './screens/ShoppingListScreen';
 import { InsightsScreen } from './screens/InsightsScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
+import { MealPlannerScreen } from './screens/MealPlannerScreen';
+import { CopilotScreen } from './screens/CopilotScreen';
 
 // Import Layout Components
 import { Header } from './components/Header';
@@ -125,6 +150,7 @@ const PUBLIC_SCREENS: ScreenType[] = ['splash', 'onboarding', 'auth'];
 function HavenShell() {
   const {
     status,
+    session,
     user,
     household,
     preferences,
@@ -139,6 +165,8 @@ function HavenShell() {
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [shoppingList, setShoppingList] = useState<ShoppingItem[]>([]);
   const [wasteHistory, setWasteHistory] = useState<WasteHistoryItem[]>([]);
+  const [mealPlanItems, setMealPlanItems] = useState<MealPlanItem[]>([]);
+  const [copilotMessages, setCopilotMessages] = useState<CopilotMessage[]>([]);
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
 
@@ -184,16 +212,20 @@ function HavenShell() {
     setCloudLoading(true);
     setCloudError(null);
     try {
-      const [cloudInv, cloudShop, cloudWaste] = await Promise.all([
+      const [cloudInv, cloudShop, cloudWaste, cloudMeals, cloudCopilot] = await Promise.all([
         fetchCloudInventory(householdId),
         fetchCloudShoppingList(householdId),
         fetchCloudWasteHistory(householdId),
+        fetchCloudMealPlan(householdId).catch(() => []),
+        fetchCloudCopilotMessages(householdId, userId).catch(() => []),
       ]);
       if (activeUserIdRef.current !== userId) return;
 
       setInventory(cloudInv);
       setShoppingList(cloudShop);
       setWasteHistory(cloudWaste);
+      setMealPlanItems(cloudMeals);
+      setCopilotMessages(cloudCopilot);
 
       if (!isMigrationPromptDismissed(userId)) {
         const guestPayload = inspectGuestDataForMigration(cloudInv);
@@ -230,11 +262,11 @@ function HavenShell() {
         setInventory([]);
         setShoppingList([]);
         setWasteHistory([]);
+        setMealPlanItems([]);
+        setCopilotMessages([]);
       }
       loadAuthenticatedWorkspace(user.userId, household.id);
-      if (PUBLIC_SCREENS.includes(currentScreen)) {
-        setCurrentScreen('home');
-      }
+      setCurrentScreen((prev) => (PUBLIC_SCREENS.includes(prev) ? 'home' : prev));
       return;
     }
 
@@ -245,10 +277,10 @@ function HavenShell() {
       setInventory(loadGuestInventory());
       setShoppingList(loadGuestShoppingList());
       setWasteHistory(loadGuestWasteHistory());
+      setMealPlanItems(loadGuestMealPlan());
+      setCopilotMessages(loadGuestCopilotMessages());
       setGuestWorkspaceReady(true);
-      if (PUBLIC_SCREENS.includes(currentScreen)) {
-        setCurrentScreen('home');
-      }
+      setCurrentScreen((prev) => (PUBLIC_SCREENS.includes(prev) ? 'home' : prev));
       return;
     }
 
@@ -259,15 +291,17 @@ function HavenShell() {
     setInventory([]);
     setShoppingList([]);
     setWasteHistory([]);
+    setMealPlanItems([]);
+    setCopilotMessages([]);
     setPendingScanItems([]);
     setPendingScanResult(null);
 
     if (status === 'awaiting_verification' || status === 'password_recovery' || status === 'error') {
       setCurrentScreen('auth');
-    } else if (!PUBLIC_SCREENS.includes(currentScreen)) {
-      setCurrentScreen('auth');
+    } else {
+      setCurrentScreen((prev) => (PUBLIC_SCREENS.includes(prev) ? prev : 'auth'));
     }
-  }, [status, user, household, currentScreen, loadAuthenticatedWorkspace]);
+  }, [status, user, household, loadAuthenticatedWorkspace]);
 
   // Refresh date-dependent labels on focus/hour
   useEffect(() => {
@@ -301,6 +335,18 @@ function HavenShell() {
       saveGuestWasteHistory(wasteHistory);
     }
   }, [wasteHistory, status, guestWorkspaceReady]);
+
+  useEffect(() => {
+    if (status === 'guest' && guestWorkspaceReady) {
+      saveGuestMealPlan(mealPlanItems);
+    }
+  }, [mealPlanItems, status, guestWorkspaceReady]);
+
+  useEffect(() => {
+    if (status === 'guest' && guestWorkspaceReady) {
+      saveGuestCopilotMessages(copilotMessages);
+    }
+  }, [copilotMessages, status, guestWorkspaceReady]);
 
   const effectiveProfile: HouseholdProfile =
     status === 'authenticated'
@@ -629,6 +675,156 @@ function HavenShell() {
     await loadAuthenticatedWorkspace(user.userId, household.id);
   };
 
+  // Phase 3 Intelligence derivations
+  const recommendedRecipes = recommendRecipes(inventory, {
+    dietaryPrefs: effectiveProfile.dietaryPrefs,
+    allergies: effectiveProfile.allergies,
+    householdSize: effectiveProfile.membersCount,
+    cuisinePrefs: effectiveProfile.cuisinePrefs,
+    budgetPreference: effectiveProfile.budgetPreference,
+  });
+
+  const predictionReport = computeReplenishmentPredictions(inventory, wasteHistory);
+  const dashboardHighlights = generateDashboardInsights(
+    inventory,
+    wasteHistory,
+    recommendedRecipes,
+    predictionReport
+  );
+
+  // Meal Plan Handlers
+  const handleAddMealPlanItem = async (item: Omit<MealPlanItem, 'id'>) => {
+    if (status === 'authenticated' && household && user) {
+      const saved = await addCloudMealPlanItem({
+        householdId: household.id,
+        userId: user.userId,
+        item,
+      });
+      setMealPlanItems((prev) => [...prev, saved]);
+      return;
+    }
+    setMealPlanItems((prev) => [...prev, { ...item, id: `meal-${Date.now()}` }]);
+  };
+
+  const handleUpdateMealServings = async (id: string, servings: number) => {
+    if (status === 'authenticated' && household) {
+      await updateCloudMealPlanItem({
+        householdId: household.id,
+        itemId: id,
+        updates: { servings },
+      });
+    }
+    setMealPlanItems((prev) => prev.map((m) => (m.id === id ? { ...m, servings } : m)));
+  };
+
+  const handleDeleteMealPlanItem = async (id: string) => {
+    if (status === 'authenticated' && household) {
+      await deleteCloudMealPlanItem(household.id, id);
+    }
+    setMealPlanItems((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const handleAddBulkShoppingItems = async (
+    itemsToAdd: Omit<ShoppingItem, 'id' | 'isCompleted'>[]
+  ) => {
+    for (const item of itemsToAdd) {
+      await handleAddShoppingItem(item);
+    }
+  };
+
+  // HAVEN Copilot Handlers
+  const handleAskCopilot = async (question: string) => {
+    const userMsg: CopilotMessage = {
+      id: `copilot-u-${Date.now()}`,
+      role: 'user',
+      content: question,
+      createdAt: new Date().toISOString(),
+    };
+    setCopilotMessages((prev) => [...prev, userMsg]);
+
+    if (status === 'authenticated' && household && user) {
+      saveCloudCopilotMessage({
+        householdId: household.id,
+        userId: user.userId,
+        message: { role: 'user', content: question },
+      }).catch(() => {});
+    }
+
+    let assistantReply: Omit<CopilotMessage, 'id' | 'role' | 'createdAt'> | null = null;
+    if (status === 'authenticated' && session?.access_token) {
+      const remote = await api.askCopilot(session.access_token, {
+        question,
+        inventory_items: inventory,
+        shopping_list: shoppingList,
+        meal_plan_items: mealPlanItems,
+        history_events: wasteHistory,
+        preferences: {
+          dietary_prefs: effectiveProfile.dietaryPrefs,
+          allergies: effectiveProfile.allergies || [],
+          members_count: effectiveProfile.membersCount,
+        },
+      });
+      if (remote) {
+        assistantReply = {
+          content: remote.answer,
+          claimType: remote.claim_type as CopilotMessage['claimType'],
+          toolsUsed: remote.tools_used,
+          provider: remote.provider,
+          llmActive: remote.llm_active,
+          actionSuggestion: remote.action_suggestion,
+        };
+      }
+    }
+
+    if (!assistantReply) {
+      assistantReply = answerCopilotLocally({
+        question,
+        inventory,
+        shoppingList,
+        mealPlanItems,
+        wasteHistory,
+        dietaryPrefs: effectiveProfile.dietaryPrefs,
+        allergies: effectiveProfile.allergies,
+        householdSize: effectiveProfile.membersCount,
+      });
+    }
+
+    const assistantMsg: CopilotMessage = {
+      id: `copilot-a-${Date.now()}`,
+      role: 'assistant',
+      createdAt: new Date().toISOString(),
+      ...assistantReply,
+    };
+    setCopilotMessages((prev) => [...prev, assistantMsg]);
+
+    if (status === 'authenticated' && household && user) {
+      saveCloudCopilotMessage({
+        householdId: household.id,
+        userId: user.userId,
+        message: { role: 'assistant', ...assistantReply },
+      }).catch(() => {});
+    }
+  };
+
+  const handleConfirmCopilotAction = async (
+    messageId: string,
+    action: CopilotActionSuggestion
+  ) => {
+    if (action.type === 'add_to_shopping_list') {
+      await handleAddShoppingItem({
+        name: action.payload.name,
+        category: action.payload.category || 'Other',
+        quantity: action.payload.quantity || 1,
+        unit: action.payload.unit || 'pcs',
+        isAiSuggested: true,
+        reason: 'Confirmed from HAVEN Copilot',
+      });
+    }
+    setCopilotMessages((prev) =>
+      prev.map((m) => (m.id === messageId ? { ...m, actionApplied: true } : m))
+    );
+  };
+
   // Prevent protected screens flashing during initial session restore
   if (status === 'initializing') {
     return (
@@ -653,7 +849,11 @@ function HavenShell() {
         return (
           <HomeScreen
             inventory={inventory}
-            suggestedRecipe={selectedRecipe}
+            suggestedRecipe={recommendedRecipes[0] || selectedRecipe}
+            userName={user?.fullName}
+            mealPlanItems={mealPlanItems}
+            predictions={predictionReport}
+            insightHighlights={dashboardHighlights}
             isBackendOnline={isBackendOnline}
             onNavigate={setCurrentScreen}
             onSelectRecipe={setSelectedRecipe}
@@ -698,9 +898,48 @@ function HavenShell() {
         return (
           <RecipesScreen
             inventory={inventory}
-            recipes={DEFAULT_RECIPES}
+            householdSize={effectiveProfile.membersCount}
+            dietaryPrefs={effectiveProfile.dietaryPrefs}
+            allergies={effectiveProfile.allergies}
+            cuisinePrefs={effectiveProfile.cuisinePrefs}
             onNavigate={setCurrentScreen}
             onCookRecipe={handleCookRecipe}
+            onPlanRecipe={(recipe) => {
+              handleAddMealPlanItem({
+                dayOfWeek: 'monday',
+                mealSlot: (recipe.mealSlots?.[0] as any) || 'dinner',
+                recipeId: recipe.id,
+                recipeTitle: recipe.title,
+                servings: recipe.servings || effectiveProfile.membersCount,
+                baseServings: recipe.servings || effectiveProfile.membersCount,
+                ingredients: (recipe.requiredIngredients || []).map((i) => ({
+                  name: i.name,
+                  numericQuantity: i.numericQuantity || 1,
+                  unit: i.unit || 'pcs',
+                })),
+              });
+              setCurrentScreen('meal-planner');
+            }}
+          />
+        );
+      case 'meal-planner':
+        return (
+          <MealPlannerScreen
+            mealPlanItems={mealPlanItems}
+            inventory={inventory}
+            shoppingList={shoppingList}
+            onAddMeal={handleAddMealPlanItem}
+            onUpdateMealServings={handleUpdateMealServings}
+            onDeleteMeal={handleDeleteMealPlanItem}
+            onAddShoppingItems={handleAddBulkShoppingItems}
+          />
+        );
+      case 'copilot':
+        return (
+          <CopilotScreen
+            messages={copilotMessages}
+            onAsk={handleAskCopilot}
+            onConfirmAction={handleConfirmCopilotAction}
           />
         );
       case 'shopping':
@@ -714,7 +953,13 @@ function HavenShell() {
           />
         );
       case 'insights':
-        return <InsightsScreen insights={computeDynamicInsights()} onNavigate={setCurrentScreen} />;
+        return (
+          <InsightsScreen
+            insights={computeDynamicInsights()}
+            predictions={predictionReport}
+            onNavigate={setCurrentScreen}
+          />
+        );
       case 'profile':
         return (
           <ProfileScreen

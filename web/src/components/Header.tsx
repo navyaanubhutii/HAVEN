@@ -1,6 +1,6 @@
 import React from 'react';
 import { HavenLogo } from './Logo';
-import { ShoppingBag, BarChart2, Moon, Sun } from 'lucide-react';
+import { ShoppingBag, BarChart2, Moon, Sun, Sparkles, Calendar } from 'lucide-react';
 import { ScreenType } from '../types';
 
 interface HeaderProps {
@@ -39,11 +39,35 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {/* HAVEN Copilot Button */}
+          <button
+            type="button"
+            onClick={() => onNavigate('copilot')}
+            title="HAVEN Copilot"
+            aria-label="Open HAVEN Copilot"
+            className="p-2 rounded-xl text-haven-700 dark:text-haven-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <Sparkles className="w-5 h-5" />
+          </button>
+
+          {/* Meal Planner Button */}
+          <button
+            type="button"
+            onClick={() => onNavigate('meal-planner')}
+            title="Weekly Meal Planner"
+            aria-label="Open Weekly Meal Planner"
+            className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors"
+          >
+            <Calendar className="w-5 h-5" />
+          </button>
+
           {/* Insights Button */}
           <button
+            type="button"
             onClick={() => onNavigate('insights')}
-            title="Insights & Savings"
+            title="Insights & Predictions"
+            aria-label="Open Insights and Predictions"
             className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors"
           >
             <BarChart2 className="w-5 h-5" />

@@ -1,3 +1,5 @@
+import { WasteTrend } from "../components/WasteTrend";
+import type { WasteHistoryItem } from "../types";
 import React from 'react';
 import { InsightsData, PredictionReport, ScreenType } from '../types';
 import {
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 
 interface InsightsScreenProps {
+  events?: WasteHistoryItem[];
   insights: InsightsData & { hasData?: boolean; hasExplicitPrice?: boolean };
   predictions?: PredictionReport;
   onNavigate: (screen: ScreenType) => void;
@@ -21,6 +24,7 @@ interface InsightsScreenProps {
 
 export const InsightsScreen: React.FC<InsightsScreenProps> = ({
   insights,
+  events = [],
   predictions,
   onNavigate,
 }) => {
@@ -36,6 +40,7 @@ export const InsightsScreen: React.FC<InsightsScreenProps> = ({
           Consumption analytics, waste tracking, and explainable grocery replenishment predictions
         </p>
       </div>
+      <WasteTrend events={events} />
 
       {/* Predictive Grocery Intelligence Section */}
       {predictions && (

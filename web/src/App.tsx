@@ -957,6 +957,7 @@ function HavenShell() {
       case 'insights':
         return (
           <InsightsScreen
+            events={wasteHistory}
             insights={computeDynamicInsights()}
             predictions={predictionReport}
             onNavigate={setCurrentScreen}

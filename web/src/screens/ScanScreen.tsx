@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ScreenType, ExtractedScanItem } from '../types';
-import { FileText, Package, QrCode, Layers, Camera, Upload, Sparkles, Loader2, Info } from 'lucide-react';
+import { Camera, Upload, Sparkles, Loader2, Info } from 'lucide-react';
 import { api } from '../services/api';
 
 interface ScanScreenProps {
@@ -83,10 +83,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
 
             <div>
               <h3 className="font-bold text-base text-slate-900 dark:text-white">
-                {scanMode === 'receipt' && 'Align Grocery Receipt'}
-                {scanMode === 'product' && 'Point Camera at Item Package'}
-                {scanMode === 'barcode' && 'Center Barcode in Viewfinder'}
-                {scanMode === 'multi' && 'Capture Multiple Purchases'}
+                Upload a clear grocery receipt
               </h3>
               <p className="text-xs text-slate-500 mt-1">
                 Drag & drop a photo file or click upload below

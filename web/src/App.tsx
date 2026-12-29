@@ -38,7 +38,7 @@ export function App() {
   const [inventory, setInventory] = useState<InventoryItem[]>(() => {
     const saved = localStorage.getItem('haven_inventory_v1');
     if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
+      try { return (JSON.parse(saved) as InventoryItem[]).map(item => ({ ...item, ...computeDaysAndStatus(item.expiryDate) })); } catch (e) {}
     }
     const today = new Date().toISOString().split('T')[0];
     return [
@@ -205,6 +205,14 @@ export function App() {
   ];
 
   const [selectedRecipe, setSelectedRecipe] = useState<Recipe>(defaultRecipes[0]);
+
+  // Refresh date-dependent labels after the app regains focus or crosses a day.
+  useEffect(() => {
+    const refresh = () => setInventory(items => items.map(item => ({ ...item, ...computeDaysAndStatus(item.expiryDate) })));
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 60 * 60 * 1000);
+    return () => { window.removeEventListener('focus', refresh); window.clearInterval(timer); };
+  }, []);
 
   // Persist State to LocalStorage
   useEffect(() => {
@@ -541,7 +549,7 @@ export function App() {
         />
       )}
 
-      <main className="flex-1 p-4 max-w-xl mx-auto w-full">
+      <main className={`flex-1 p-4 mx-auto w-full ${currentScreen === "home" ? "max-w-6xl" : "max-w-xl"}`}>
         {renderScreen()}
       </main>
 

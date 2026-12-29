@@ -120,47 +120,23 @@ export const api = {
       clearTimeout(timeoutId);
 
       if (res.ok) {
-        return await res.json();
+        const result = await res.json();
+        const detected_items: ExtractedScanItem[] = (result.detected_items || []).map((item: any) => ({
+          name: String(item.name || ''),
+          category: item.category || 'Other',
+          quantity: Number(item.quantity) || 1,
+          unit: item.unit || 'pcs',
+          purchaseDate: item.purchase_date || item.purchaseDate || new Date().toISOString().slice(0, 10),
+          expiryDate: item.expiry_date || item.expiryDate || '',
+          confidence: Number(item.confidence) || 0,
+          storageLocation: item.storage_location || item.storageLocation || 'Pantry'
+        })).filter((item: ExtractedScanItem) => item.name && item.expiryDate);
+        return { success: Boolean(result.success) && detected_items.length > 0, method: result.method || 'unknown', detected_items };
       }
     } catch (e) {}
 
-    // Fallback simulated extraction for offline dev testing (requires human review)
-    const today = new Date().toISOString().split('T')[0];
-    return {
-      success: true,
-      method: 'offline_dev_simulation',
-      detected_items: [
-        {
-          name: 'Amul T-Special Milk',
-          category: 'Dairy',
-          quantity: 2,
-          unit: 'L',
-          purchaseDate: today,
-          expiryDate: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
-          confidence: 0.96,
-          storageLocation: 'Fridge'
-        },
-        {
-          name: 'Whole Wheat Bread',
-          category: 'Bakery',
-          quantity: 1,
-          unit: 'pack',
-          purchaseDate: today,
-          expiryDate: new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0],
-          confidence: 0.94,
-          storageLocation: 'Pantry'
-        },
-        {
-          name: 'Fresh Hybrid Tomatoes',
-          category: 'Vegetables',
-          quantity: 1,
-          unit: 'kg',
-          purchaseDate: today,
-          expiryDate: new Date(Date.now() + 86400000 * 5).toISOString().split('T')[0],
-          confidence: 0.91,
-          storageLocation: 'Pantry'
-        }
-      ]
-    };
+    // Never fabricate scanned groceries when OCR is unavailable.
+    return { success: false, method: 'unavailable', detected_items: [] };
+
   }
 };

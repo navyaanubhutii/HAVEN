@@ -12,8 +12,11 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
   const [scanMode, setScanMode] = useState<'receipt' | 'product' | 'barcode' | 'multi'>('receipt');
   const [isProcessing, setIsProcessing] = useState(false);
   const [dragOver, setDragOver] = useState(false);
+  const [scanError, setScanError] = useState('');
 
   const handleScanAction = async (file?: File) => {
+    setScanError('');
+    if (!file) { setScanError('Upload a text receipt or add items manually. Photo OCR is not connected.'); return; }
     setIsProcessing(true);
     try {
       const result = await api.extractScanItems(scanMode, file);
@@ -21,9 +24,12 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
       if (result.detected_items && result.detected_items.length > 0) {
         onScanComplete(result.detected_items);
         onNavigate('scan-review');
+      } else {
+        setScanError('Nothing was extracted. Upload a .txt receipt, or add groceries manually.');
       }
     } catch (err) {
       setIsProcessing(false);
+      setScanError('Scan failed. Try adding groceries manually.');
     }
   };
 
@@ -43,7 +49,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
       {/* Development Mode Notice */}
       <div className="p-3 rounded-2xl bg-haven-50 dark:bg-haven-950/40 border border-haven-200 dark:border-haven-800 text-xs text-haven-900 dark:text-haven-100 flex items-center gap-2">
         <Info className="w-4 h-4 text-haven-600 shrink-0" />
-        <span><span className="font-bold">Simulated OCR (Development Mode):</span> The API receives your image/file upload and extracts candidate items for human verification.</span>
+        <span><span className="font-bold">Transparent scanning:</span> Text receipts can be parsed for review. Image and barcode recognition require a future OCR integration. No sample grocery items are invented.</span>
       </div>
 
       {/* Mode Selector Tabs */}
@@ -140,19 +146,19 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
 
             <div className="flex flex-col gap-2.5 w-full max-w-xs mx-auto pt-2">
               <button
-                onClick={() => handleScanAction()}
+                onClick={() => onNavigate('add-item')}
                 className="w-full py-3.5 rounded-2xl bg-haven-600 hover:bg-haven-700 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-all"
               >
                 <Camera className="w-4 h-4" />
-                <span>Simulate Camera Snap</span>
+                <span>Add Grocery Manually</span>
               </button>
 
               <label className="w-full py-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer hover:bg-slate-50">
                 <Upload className="w-4 h-4" />
-                <span>Upload Receipt Photo File</span>
+                <span>Upload Receipt Text</span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept=".txt,.csv,text/plain,text/csv"
                   onChange={handleFileChange}
                   className="hidden"
                 />
@@ -162,6 +168,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
         )}
       </div>
 
+      {scanError && <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{scanError}</div>}
       {/* Safety Guardrail Note */}
       <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/40 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2.5">
         <Sparkles className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />

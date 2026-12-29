@@ -41,13 +41,16 @@ app = FastAPI(
 
 # Tightened CORS configuration — never unrestricted in production
 _allowed_origins = [
-    origin.strip()
+    origin.strip().rstrip("/")
     for origin in os.getenv(
         "HAVEN_ALLOWED_ORIGINS",
         "http://localhost:3000,http://127.0.0.1:3000",
     ).split(",")
     if origin.strip()
 ]
+
+if "https://haven-chi-lac.vercel.app" not in _allowed_origins:
+    _allowed_origins.append("https://haven-chi-lac.vercel.app")
 
 app.add_middleware(
     CORSMiddleware,

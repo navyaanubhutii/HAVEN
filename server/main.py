@@ -4,7 +4,7 @@ from typing import Any, Dict, List, Optional
 
 import uvicorn
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -12,6 +12,12 @@ from pydantic import BaseModel
 # Load .env configuration (never commits real credentials)
 load_dotenv()
 
+from auth import (
+    AuthenticatedUser,
+    SlidingWindowRateLimiter,
+    is_backend_auth_configured,
+    require_authenticated_user,
+)
 from expiry_engine import calculate_item_status, compute_pantry_health, estimate_expiry_info
 from insights_engine import calculate_insights_summary
 from product_catalog import CATEGORIES, classify_product
@@ -45,7 +51,12 @@ app.add_middleware(
     allow_origins=_allowed_origins,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Accept"],
+    allow_headers=["Content-Type", "Accept", "Authorization"],
+)
+
+_scan_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=int(os.getenv("SCAN_RATE_LIMIT_PER_MIN", "30")),
+    window_seconds=60,
 )
 
 
@@ -63,8 +74,19 @@ def read_root():
     return {
         "status": "online",
         "app": "HAVEN — Your home, remembered.",
-        "version": "1.1.0",
+        "version": "1.2.0",
         "ocr_available": get_ocr_status().get("available", False),
+        "auth_configured": is_backend_auth_configured(),
+    }
+
+
+@app.get("/api/auth/me")
+def api_auth_me(current_user: AuthenticatedUser = Depends(require_authenticated_user)):
+    """Verify Supabase JWT and return authenticated user identity derived from verified claims."""
+    return {
+        "user_id": current_user.user_id,
+        "email": current_user.email,
+        "role": current_user.role,
     }
 
 
@@ -123,12 +145,14 @@ def api_classify_product(name: str):
 
 @app.post("/api/scan/extract")
 async def api_scan_extract(
+    request: Request,
     scan_type: str = Form("receipt"),
     rotation: int = Form(0),
     language: Optional[str] = Form(None),
     file: Optional[UploadFile] = File(None),
 ):
     """Process a grocery receipt (JPEG, PNG, WebP, TXT, CSV) locally with Tesseract OCR."""
+    _scan_rate_limiter.check(request)
     result = await process_scan_file(
         file,
         scan_type=scan_type or "receipt",

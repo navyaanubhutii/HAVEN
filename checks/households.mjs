@@ -5,6 +5,8 @@ const db=new PGlite();
 const A='10000000-0000-4000-8000-000000000001',B='20000000-0000-4000-8000-000000000002';
 try{
 await db.exec(`create role anon; create role authenticated;create role service_role;
+alter default privileges in schema public grant all on tables to anon,authenticated;
+alter default privileges in schema public grant execute on functions to anon,authenticated;
 create schema auth;
 create table auth.users(id uuid primary key, email text,email_confirmed_at timestamptz,deleted_at timestamptz);
 create table fixture(id uuid);
@@ -18,6 +20,15 @@ console.log(file);await db.exec(sql);
 }
 const one=async sql=>(await db.query(sql)).rows[0].v;
 await db.exec("grant select,insert,update,delete on public.inventory_items,public.households,public.household_memberships,public.waste_history to authenticated; set role authenticated;");
+await db.exec('reset role');
+for(const sig of ['save_kitchen_state(uuid,text,jsonb,integer)','commit_kitchen_cooking(uuid,uuid,jsonb)','initialize_household(text,text,text,text)','is_household_member(uuid)','is_household_owner(uuid)','get_user_household_id()','commit_inventory_operations(uuid,text,jsonb)','migrate_guest_data(uuid,text,jsonb,jsonb)']){
+ assert.equal(await one(`select has_function_privilege('anon','public.${sig}','EXECUTE') v`),false);
+ assert.equal(await one(`select has_function_privilege('authenticated','public.${sig}','EXECUTE') v`),true);
+}
+assert.equal(await one("select has_table_privilege('anon','public.kitchen_user_state','SELECT') v"),false);
+assert.equal(await one("select has_table_privilege('authenticated','public.kitchen_user_state','UPDATE') v"),false);
+assert.equal(await one("select has_table_privilege('authenticated','public.kitchen_cooking_operations','SELECT') v"),false);
+await db.exec('set role authenticated');
 const init=()=>one("select initialize_household()->'household'->>'id' as v");
 const home=await init();assert.equal(await init(),home);
 assert.equal(await one(`select save_kitchen_state('${home}','saved','["kitchen-idli"]'::jsonb,0) v`),1);
@@ -47,6 +58,6 @@ assert.equal((await commit([allocation])).already_committed,true);
 assert.equal(Number(await one('select quantity v from inventory_items')),0.5);
 assert.equal(await one('select count(*)::int v from waste_history'),1);
 await assert.rejects(()=>one(`select commit_kitchen_cooking('${homeB}','${req}','${JSON.stringify([allocation])}'::jsonb) v`),/Pantry batch changed/);
-console.log('PASS: initialization, separate homes, membership acceptance, shared inventory, member role, invitation consumed, kitchen isolation/CAS, atomic rollback, idempotent cooking');
+console.log('PASS: direct anon/default ACL hardening, initialization, separate homes, membership acceptance, shared inventory, member role, invitation consumed, kitchen isolation/CAS, atomic rollback, idempotent cooking');
 }catch(e){console.log(e.message,e.detail,e.where,e.position);process.exitCode=1;}
 await db.close();

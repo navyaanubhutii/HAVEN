@@ -1,18 +1,61 @@
-export type ExpiryStatus = 'fresh' | 'use_soon' | 'expiring_today' | 'expired';
+export type ExpiryStatus = 'fresh' | 'use_soon' | 'expiring_today' | 'expired' | 'unknown';
+
+export type ExpirySource = 'manufacturer_verified' | 'user_entered' | 'estimated' | 'unknown';
+
+export type Category =
+  | 'Dairy'
+  | 'Vegetables'
+  | 'Fruits'
+  | 'Grains'
+  | 'Pulses'
+  | 'Bakery'
+  | 'Snacks'
+  | 'Beverages'
+  | 'Spices'
+  | 'Meat & Seafood'
+  | 'Frozen Foods'
+  | 'Household Essentials'
+  | 'Household'
+  | 'Other';
+
+export const ALL_CATEGORIES: Exclude<Category, 'Household'>[] = [
+  'Dairy',
+  'Vegetables',
+  'Fruits',
+  'Grains',
+  'Pulses',
+  'Bakery',
+  'Snacks',
+  'Beverages',
+  'Spices',
+  'Meat & Seafood',
+  'Frozen Foods',
+  'Household Essentials',
+  'Other',
+];
+
+export type StorageLocation = 'Fridge' | 'Freezer' | 'Pantry' | 'Cabinet';
+
+export const STORAGE_LOCATIONS: StorageLocation[] = ['Fridge', 'Freezer', 'Pantry', 'Cabinet'];
+
+export const COMMON_UNITS = ['pcs', 'pack', 'kg', 'g', 'L', 'ml', 'bottle', 'box', 'can', 'jar', 'dozen', 'bunch'];
 
 export interface InventoryItem {
   id: string;
   name: string;
-  category: 'Dairy' | 'Vegetables' | 'Fruits' | 'Grains' | 'Snacks' | 'Beverages' | 'Household' | 'Bakery' | 'Other';
+  category: Category;
   quantity: number;
   unit: string;
   purchaseDate: string;
   expiryDate: string;
-  storageLocation: 'Fridge' | 'Freezer' | 'Pantry' | 'Cabinet';
-  price?: number; // Optional explicit purchase price
+  storageLocation: StorageLocation;
+  price?: number; // Optional explicit purchase price (total item price)
+  unitPrice?: number;
+  currency?: string;
   status: ExpiryStatus;
-  daysRemaining: number;
-  isEstimatedExpiry?: boolean; // True if Haven estimated date; False if user provided
+  daysRemaining: number | null;
+  isEstimatedExpiry?: boolean; // True if Haven estimated date; False if user/manufacturer provided
+  expirySource?: ExpirySource;
 }
 
 export interface WasteHistoryItem {
@@ -26,16 +69,103 @@ export interface WasteHistoryItem {
   loggedAt: string;
 }
 
+export type ParseConfidence = 'high' | 'medium' | 'low';
+
+export type CategorySource = 'keyword_rule' | 'product_rule' | 'csv_column' | 'user_selected' | 'default_other';
+
+export type DuplicateAction = 'add_separate' | 'combine' | 'skip';
+
 export interface ExtractedScanItem {
   id?: string;
   name: string;
-  category: InventoryItem['category'];
+  normalizedName?: string;
+  category: Category;
+  categorySource?: CategorySource;
+  categoryReason?: string;
   quantity: number;
   unit: string;
+  unitPrice?: number | null;
+  totalPrice?: number | null;
+  currency?: string | null;
   purchaseDate: string;
   expiryDate: string;
-  confidence: number;
-  storageLocation: InventoryItem['storageLocation'];
+  expirySource: ExpirySource;
+  expiryBasis?: string;
+  expiryNote?: string;
+  isEstimatedExpiry: boolean;
+  storageLocation: StorageLocation;
+  storageSource?: string;
+  ocrConfidence: number | null; // Real Tesseract confidence [0,1] or null for text/CSV
+  parseConfidence: ParseConfidence;
+  parseNotes?: string[];
+  needsReview?: boolean;
+  rawLine?: string;
+  confidence?: number; // Optional legacy field (never invented)
+  // Duplicate resolution state managed in Review
+  duplicateAction?: DuplicateAction;
+  duplicateTargetId?: string;
+  confirmedDifferentExpiryMerge?: boolean;
+}
+
+export interface ReceiptMetadata {
+  merchantName: string | null;
+  purchaseDate: string | null;
+  effectivePurchaseDate: string;
+  currency: string | null;
+  receiptTotal: number | null;
+  totalDiscountDetected: number | null;
+  linesProcessed: number;
+  metadataLinesSkipped: number;
+}
+
+export interface OCRDiagnostics {
+  engine: string;
+  tesseractVersion: string | null;
+  language: string;
+  meanConfidence: number | null;
+  linesRecognized: number;
+  preprocessingApplied: string[];
+  imageDimensions: { width: number; height: number };
+  elapsedMs: number;
+}
+
+export interface ScanExtractionResult {
+  success: boolean;
+  method: string;
+  errorCode?: string | null;
+  message?: string;
+  detected_items: ExtractedScanItem[];
+  receiptMeta?: ReceiptMetadata | null;
+  ocrDiagnostics?: OCRDiagnostics | null;
+  warnings?: string[];
+}
+
+export interface OCRStatusInfo {
+  available: boolean;
+  engine: string;
+  tesseractVersion: string | null;
+  configuredLanguage: string;
+  availableLanguages: string[];
+  languageInstalled: boolean;
+  opencvAvailable: boolean;
+  timeoutSeconds: number;
+  maxScanBytes: number;
+  message?: string;
+}
+
+export interface DuplicateCandidate {
+  existingItem: InventoryItem;
+  reason: string;
+  unitsCompatible: boolean;
+  differentExpiry: boolean;
+  matchScore: number; // internal ranking only, never shown as fabricated ML %
+}
+
+export interface ScanCommitOperation {
+  action: DuplicateAction;
+  item: ExtractedScanItem;
+  targetItemId?: string;
+  confirmedDifferentExpiryMerge?: boolean;
 }
 
 export interface RecipeIngredient {

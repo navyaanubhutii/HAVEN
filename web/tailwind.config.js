@@ -19,6 +19,7 @@ export default {
           700: '#23472C',
           800: '#1B3722',
           900: '#142B1B', // Deep Forest
+          950: '#0D1C12', // Night Forest
         },
         amber: {
           500: '#D99B26', // Warm Amber Accent

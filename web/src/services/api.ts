@@ -329,4 +329,42 @@ export const api = {
       }
     }
   },
+
+  async askCopilot(
+    accessToken: string,
+    payload: {
+      question: string;
+      inventory_items: unknown[];
+      shopping_list: unknown[];
+      meal_plan_items: unknown[];
+      history_events: unknown[];
+      preferences: Record<string, unknown>;
+    }
+  ): Promise<{
+    answer: string;
+    claim_type: string;
+    tools_used: string[];
+    provider: string;
+    llm_active: boolean;
+    action_suggestion: any;
+  } | null> {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 9000);
+      const res = await fetch(`${API_BASE_URL}/api/copilot/ask`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  },
 };

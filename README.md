@@ -18,11 +18,70 @@ This branch implements **Stage 1 of 10**: stabilizing the React/TypeScript + Fas
 
 ### Capability Boundaries & Known Limitations
 
-- **Local-only data storage:** Inventory, shopping lists, and waste history live in browser `localStorage`. Authentication and Supabase cloud sync belong to **Stage 2**.
+- **Supabase configuration required for cloud sync:** When `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`) are not configured, HAVEN operates cleanly in isolated Guest Mode using browser `localStorage`.
 - **Not universal receipt compatibility:** Handwritten, heavily crumpled, blurred, curved, or multi-column promo flyers may produce partial or noisy OCR results. Review every field before saving.
 - **Shelf-life estimates are suggestions:** Estimated dates come from deterministic product/category rules, never verified manufacturer dates. Always inspect package labels and food safety yourself.
-- **Barcode scanning & product photo recognition:** Not implemented in Stage 1.
+- **Barcode scanning & product photo recognition:** Not implemented yet.
 - **Rule-based recipes & insights:** No external LLM API is called. Only explicitly logged actions count toward waste insights.
+
+---
+
+## Stage 2 — Secure Identity, Database Architecture & Cloud Persistence
+
+Stage 2 adds genuine Supabase authentication, household-scoped PostgreSQL persistence, non-recursive Row-Level Security (RLS), and guest-to-account isolation on top of Stage 1 HAVEN Vision.
+
+### Key Capabilities
+
+- **Supabase Authentication & Session Lifecycle:** Email/password registration, email verification & resend, sign-in, session restoration, automatic token refresh, forgot-password / password recovery (`PASSWORD_RECOVERY` flow), sign-out cleanup, and expired-session notices.
+- **Atomic Household Initialization:** On first authenticated session, `initialize_household(...)` (with `pg_advisory_xact_lock`) atomically creates/ensures the user's profile, primary household, `owner` membership, and `user_preferences`.
+- **Incremental PostgreSQL Schema & Non-Recursive RLS:** Migrations in `supabase/migrations/` enable RLS on all private tables (`profiles`, `households`, `household_memberships`, `user_preferences`, `inventory_items`, `shopping_lists`, `shopping_list_items`, `waste_history`, `migration_records`) using `SECURITY DEFINER` helpers (`SET search_path = public, auth`).
+- **Repository Abstraction & Zero-Retention OCR:**
+  - `inventoryRepository.ts` & `shoppingRepository.ts` isolate Guest Mode (`haven_guest_*_v2`) from Authenticated Cloud Mode (Supabase).
+  - Receipt confirmation uses atomic, idempotent `commit_inventory_operations(...)` RPC (`client_request_id` deduplication) while keeping receipt photos and raw OCR text transient in memory.
+- **Consent-Based Guest Migration:** Signing in with existing user-created guest items opens `GuestMigrationModal` with item & duplicate counts, offering explicit **Import my local data** (`migrate_guest_data(...)` RPC), **Keep local separate**, or **Skip for now**.
+- **FastAPI JWT Verification:** `server/auth.py` verifies Supabase JWTs (JWKS `RS256`/`ES256` or `SUPABASE_JWT_SECRET` `HS256`, `exp`, `aud`, `iss`, `sub`) for protected routes (`/api/auth/me`) and rate-limits `/api/scan/extract`.
+
+### Supabase Dashboard & Migration Setup
+
+1. Create a Supabase project and enable **Email** provider under **Authentication → Providers**.
+2. Under **Authentication → URL Configuration**, add your local origin (`http://localhost:3000`) to **Site URL** and **Redirect URLs**.
+3. Apply the SQL migrations in order via Supabase SQL Editor or `supabase db push`:
+   - `supabase/migrations/20261229_001_stage2_identity_households_rls.sql`
+   - `supabase/migrations/20261229_002_stage2_transactional_rpcs.sql`
+   - `supabase/migrations/20261229_003_stage3_intelligence_and_planning.sql`
+4. Copy `.env.example` to `.env` (or `web/.env.local` + `server/.env`) and set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`), and `SUPABASE_URL`. Never put `SUPABASE_SERVICE_ROLE_KEY` or `OPENAI_API_KEY` in any `VITE_*` variable.
+
+---
+
+## Stage 3 — Household Intelligence & AI Ecosystem
+
+Stage 3 transforms HAVEN into an intelligent household operating system grounded in real pantry, meal-plan, consumption, and waste data.
+
+### Deterministic vs Optional AI Features
+
+| Feature | Engine | External AI Required? |
+| --- | --- | --- |
+| **Kitchen Intelligence** (`server/recipe_engine.py`, `web/src/services/intelligenceEngine.ts`) | Deterministic ranking (excludes expired stock & declared allergies, scales servings) | **No** |
+| **Weekly Meal Planner** (`server/meal_planner.py`, `MealPlannerScreen.tsx`) | Deterministic Monday–Sunday planner, ingredient overlap & pantry-checked shopping diff | **No** |
+| **Predictive Grocery Intelligence** (`server/prediction_engine.py`, `InsightsScreen.tsx`) | Statistical consumption rate, run-out estimates, overbuying & waste alerts with data sufficiency labels | **No** |
+| **HAVEN Copilot** (`server/copilot_engine.py`, `CopilotScreen.tsx`) | 8 grounded household tools + deterministic intent router with claim-type badges | **Optional** (`OPENAI_API_KEY` in backend `.env`; falls back deterministically when unconfigured) |
+
+### Phase 3 Architecture
+
+```text
+React Frontend (web/src/)
+  ├── Kitchen Intelligence (RecipesScreen.tsx) + Meal Planner (MealPlannerScreen.tsx)
+  ├── Predictive Insights (InsightsScreen.tsx) + Grounded Copilot (CopilotScreen.tsx)
+  ├── Deterministic Engine (services/intelligenceEngine.ts)
+  └── Guest / Cloud Repositories (mealPlanRepository.ts, copilotRepository.ts)
+          │                                       │
+          ▼ (Supabase RLS)                        ▼ (Bearer JWT)
+Supabase PostgreSQL                        FastAPI Backend (server/)
+  ├── meal_plans, meal_plan_items            ├── /api/kitchen/recommend
+  ├── consumption_events                     ├── /api/meals/shopping-diff
+  └── copilot_conversations, messages        ├── /api/intelligence/predictions
+                                             └── /api/copilot/ask (optional OPENAI_API_KEY)
+```
 
 ---
 
@@ -113,11 +172,12 @@ Open `http://localhost:3000`. API health & OCR readiness are exposed at `http://
 
 ## Testing & Verification Commands
 
-Frontend typecheck and production build:
+Frontend typecheck, unit tests (Vitest + RTL), and production build:
 
 ```bash
 cd web
 npx tsc --noEmit
+npm test
 npm run build
 ```
 

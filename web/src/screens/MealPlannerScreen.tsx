@@ -1,0 +1,478 @@
+import React, { useMemo, useState } from 'react';
+import {
+  Calendar,
+  CheckCircle2,
+  Loader2,
+  Plus,
+  ShoppingBasket,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  DayOfWeek,
+  InventoryItem,
+  MealPlanItem,
+  MealPlanShoppingDiff,
+  MealSlot,
+  ShoppingItem,
+} from '../types';
+import { CURATED_RECIPES, computeMealPlanShoppingDiff } from '../services/intelligenceEngine';
+
+interface MealPlannerScreenProps {
+  mealPlanItems: MealPlanItem[];
+  inventory: InventoryItem[];
+  shoppingList: ShoppingItem[];
+  onAddMeal: (item: Omit<MealPlanItem, 'id'>) => Promise<void> | void;
+  onUpdateMealServings: (id: string, servings: number) => Promise<void> | void;
+  onDeleteMeal: (id: string) => Promise<void> | void;
+  onAddShoppingItems: (
+    items: Omit<ShoppingItem, 'id' | 'isCompleted'>[]
+  ) => Promise<void> | void;
+}
+
+const DAYS: { key: DayOfWeek; label: string }[] = [
+  { key: 'monday', label: 'Monday' },
+  { key: 'tuesday', label: 'Tuesday' },
+  { key: 'wednesday', label: 'Wednesday' },
+  { key: 'thursday', label: 'Thursday' },
+  { key: 'friday', label: 'Friday' },
+  { key: 'saturday', label: 'Saturday' },
+  { key: 'sunday', label: 'Sunday' },
+];
+
+const SLOTS: { key: MealSlot; label: string }[] = [
+  { key: 'breakfast', label: 'Breakfast' },
+  { key: 'lunch', label: 'Lunch' },
+  { key: 'dinner', label: 'Dinner' },
+  { key: 'snacks', label: 'Snacks' },
+];
+
+export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
+  mealPlanItems,
+  inventory,
+  shoppingList,
+  onAddMeal,
+  onUpdateMealServings,
+  onDeleteMeal,
+  onAddShoppingItems,
+}) => {
+  const [selectedDay, setSelectedDay] = useState<DayOfWeek>('monday');
+  const [addingSlot, setAddingSlot] = useState<MealSlot | null>(null);
+  const [selectedRecipeId, setSelectedRecipeId] = useState<string>(CURATED_RECIPES[0].id);
+  const [customTitle, setCustomTitle] = useState('');
+  const [servingsInput, setServingsInput] = useState(2);
+  const [diffPreview, setDiffPreview] = useState<MealPlanShoppingDiff | null>(null);
+  const [isApplyingShop, setIsApplyingShop] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
+  const dayMeals = useMemo(
+    () => mealPlanItems.filter((m) => m.dayOfWeek === selectedDay),
+    [mealPlanItems, selectedDay]
+  );
+
+  const liveDiff = useMemo(
+    () => computeMealPlanShoppingDiff(mealPlanItems, inventory, shoppingList),
+    [mealPlanItems, inventory, shoppingList]
+  );
+
+  const handleSaveMeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!addingSlot) return;
+
+    const recipe = CURATED_RECIPES.find((r) => r.id === selectedRecipeId);
+    const title = customTitle.trim() || recipe?.title || 'Planned Meal';
+    const ingredients =
+      customTitle.trim() || !recipe
+        ? []
+        : recipe.ingredients.map((i) => ({
+            name: i.name,
+            numericQuantity: i.quantity,
+            unit: i.unit,
+          }));
+
+    await onAddMeal({
+      dayOfWeek: selectedDay,
+      mealSlot: addingSlot,
+      recipeId: customTitle.trim() ? undefined : recipe?.id,
+      recipeTitle: title,
+      servings: servingsInput,
+      baseServings: recipe?.servings || servingsInput,
+      ingredients,
+    });
+
+    setAddingSlot(null);
+    setCustomTitle('');
+  };
+
+  const handleConfirmGenerateShopping = async () => {
+    if (!diffPreview || diffPreview.toAdd.length === 0) {
+      setDiffPreview(null);
+      return;
+    }
+    setIsApplyingShop(true);
+    try {
+      await onAddShoppingItems(
+        diffPreview.toAdd.map((item) => ({
+          name: item.name,
+          category: item.category,
+          quantity: item.quantity,
+          unit: item.unit,
+          isAiSuggested: true,
+          reason: item.reason,
+        }))
+      );
+      setFeedback(`Added ${diffPreview.toAdd.length} missing ingredient(s) to your shopping list.`);
+      setDiffPreview(null);
+    } finally {
+      setIsApplyingShop(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5 pb-24 animate-fade-in max-w-2xl mx-auto">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+            <Calendar className="w-6 h-6 text-haven-600" />
+            <span>Weekly Meal Planner</span>
+          </h1>
+          <p className="text-xs text-slate-500">
+            Plan Monday–Sunday meals with ingredient overlap & pantry-checked shopping diff
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={mealPlanItems.length === 0}
+          onClick={() => setDiffPreview(liveDiff)}
+          className="px-3.5 py-2.5 rounded-xl bg-haven-600 hover:bg-haven-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+        >
+          <ShoppingBasket className="w-4 h-4" />
+          <span>Generate Shopping List</span>
+        </button>
+      </div>
+
+      {feedback && (
+        <div
+          role="status"
+          className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2"
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      {/* Overlap Summary */}
+      {mealPlanItems.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-haven-50 dark:bg-haven-950/40 border border-haven-200 dark:border-haven-800 text-xs text-haven-900 dark:text-haven-100 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong>{mealPlanItems.length}</strong> meal(s) planned this week ·{' '}
+            <strong>{liveDiff.overlapIngredientsCount}</strong> shared ingredient(s) across recipes
+          </span>
+          <span className="font-semibold text-haven-700 dark:text-haven-300">
+            {liveDiff.alreadyInPantry.length} covered by pantry · {liveDiff.toAdd.length} to buy
+          </span>
+        </div>
+      )}
+
+      {/* Day Tabs (Mon - Sun) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {DAYS.map((day) => {
+          const count = mealPlanItems.filter((m) => m.dayOfWeek === day.key).length;
+          const active = selectedDay === day.key;
+          return (
+            <button
+              key={day.key}
+              type="button"
+              onClick={() => setSelectedDay(day.key)}
+              className={`px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+                active
+                  ? 'bg-haven-600 text-white'
+                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <span>{day.label.slice(0, 3)}</span>
+              {count > 0 && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                    active ? 'bg-white/20 text-white' : 'bg-haven-100 dark:bg-haven-900 text-haven-700 dark:text-haven-300'
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 4 Meal Slots for Selected Day */}
+      <div className="space-y-3">
+        {SLOTS.map((slot) => {
+          const slotMeals = dayMeals.filter((m) => m.mealSlot === slot.key);
+          return (
+            <div
+              key={slot.key}
+              className="glass-panel p-4 rounded-3xl border border-slate-200/80 dark:border-slate-800 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  {slot.label}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingSlot(slot.key);
+                    setServingsInput(2);
+                  }}
+                  className="px-2.5 py-1 rounded-xl bg-haven-50 dark:bg-haven-900/50 text-haven-700 dark:text-haven-300 text-xs font-semibold inline-flex items-center gap-1 hover:bg-haven-100"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Meal</span>
+                </button>
+              </div>
+
+              {slotMeals.length === 0 ? (
+                <p className="text-xs text-slate-400">No meal planned for {slot.label.toLowerCase()}.</p>
+              ) : (
+                <div className="space-y-2">
+                  {slotMeals.map((meal) => (
+                    <div
+                      key={meal.id}
+                      className="p-3 rounded-2xl bg-white/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-slate-800 flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="font-bold text-sm text-slate-900 dark:text-white">
+                          {meal.recipeTitle}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          {meal.ingredients.length > 0
+                            ? `${meal.ingredients.length} tracked ingredients`
+                            : 'Custom meal'}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs">
+                          <button
+                            type="button"
+                            aria-label={`Decrease servings for ${meal.recipeTitle}`}
+                            onClick={() => onUpdateMealServings(meal.id, Math.max(1, meal.servings - 1))}
+                            className="px-2 py-1 font-bold"
+                          >
+                            -
+                          </button>
+                          <span className="px-1.5 font-semibold inline-flex items-center gap-1">
+                            <Users className="w-3 h-3 text-slate-400" />
+                            {meal.servings}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Increase servings for ${meal.recipeTitle}`}
+                            onClick={() => onUpdateMealServings(meal.id, Math.min(24, meal.servings + 1))}
+                            className="px-2 py-1 font-bold"
+                          >
+                            +
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          aria-label={`Remove ${meal.recipeTitle}`}
+                          onClick={() => onDeleteMeal(meal.id)}
+                          className="p-1.5 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Add Meal Modal */}
+      {addingSlot && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleSaveMeal}
+            className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white capitalize">
+                Add {selectedDay} {addingSlot}
+              </h3>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setAddingSlot(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="meal-recipe-select" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Choose a curated recipe
+              </label>
+              <select
+                id="meal-recipe-select"
+                value={selectedRecipeId}
+                onChange={(e) => setSelectedRecipeId(e.target.value)}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
+              >
+                {CURATED_RECIPES.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title} ({r.cuisine} · {r.dietaryType})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="meal-custom-title" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Or enter a custom meal name (optional)
+              </label>
+              <input
+                id="meal-custom-title"
+                type="text"
+                value={customTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+                placeholder="e.g. Leftover Dal & Chapati"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="meal-servings" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Servings
+              </label>
+              <input
+                id="meal-servings"
+                type="number"
+                min={1}
+                max={24}
+                value={servingsInput}
+                onChange={(e) => setServingsInput(Math.max(1, Number(e.target.value) || 2))}
+                className="w-24 px-3 py-2 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-2xl bg-haven-600 hover:bg-haven-700 text-white font-bold text-xs"
+            >
+              Save to Meal Plan
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Shopping Diff Preview Modal */}
+      {diffPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 pb-24"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4 max-h-[80vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                Pantry-Checked Shopping Diff
+              </h3>
+              <button
+                type="button"
+                aria-label="Close diff preview"
+                onClick={() => setDiffPreview(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {diffPreview.alreadyInPantry.length > 0 && (
+              <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs space-y-1">
+                <div className="font-bold text-emerald-800 dark:text-emerald-200">
+                  Already in Pantry ({diffPreview.alreadyInPantry.length})
+                </div>
+                <p className="text-emerald-700 dark:text-emerald-300">
+                  {diffPreview.alreadyInPantry.map((i) => i.name).join(', ')}
+                </p>
+              </div>
+            )}
+
+            {diffPreview.alreadyOnShoppingList.length > 0 && (
+              <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs space-y-1">
+                <div className="font-bold text-amber-800 dark:text-amber-200">
+                  Already on Shopping List ({diffPreview.alreadyOnShoppingList.length})
+                </div>
+                <p className="text-amber-700 dark:text-amber-300">
+                  {diffPreview.alreadyOnShoppingList.map((i) => i.name).join(', ')}
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Missing Estimated Ingredients to Add ({diffPreview.toAdd.length})
+              </div>
+              {diffPreview.toAdd.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  Nothing new to add — your pantry and existing shopping list cover your planned meals.
+                </p>
+              ) : (
+                <ul className="space-y-1.5 text-xs">
+                  {diffPreview.toAdd.map((item, idx) => (
+                    <li
+                      key={idx}
+                      className="p-2.5 rounded-xl bg-linen dark:bg-slate-800 flex items-center justify-between"
+                    >
+                      <div>
+                        <span className="font-semibold text-slate-900 dark:text-white">{item.name}</span>
+                        <span className="ml-2 px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-[10px]">
+                          Estimated
+                        </span>
+                      </div>
+                      <span className="font-bold text-haven-700 dark:text-haven-300">
+                        {item.quantity} {item.unit}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={isApplyingShop}
+              onClick={handleConfirmGenerateShopping}
+              className="w-full py-3 rounded-2xl bg-haven-600 hover:bg-haven-700 disabled:opacity-60 text-white font-bold text-xs flex items-center justify-center gap-2"
+            >
+              {isApplyingShop ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Adding to Shopping List...</span>
+                </>
+              ) : (
+                <span>
+                  {diffPreview.toAdd.length > 0
+                    ? `Add ${diffPreview.toAdd.length} Item(s) to Shopping List`
+                    : 'Done'}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

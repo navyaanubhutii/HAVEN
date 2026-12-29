@@ -171,21 +171,180 @@ export interface ScanCommitOperation {
 export interface RecipeIngredient {
   name: string;
   quantity: string;
+  numericQuantity?: number;
+  unit?: string;
+  pantryItem?: string;
+  pantryQuantity?: string;
   status?: ExpiryStatus;
+}
+
+export interface RecipeSubstitution {
+  ingredient: string;
+  alternative: string;
 }
 
 export interface Recipe {
   id: string;
   title: string;
   description: string;
+  cuisine?: string;
+  mealSlots?: MealSlot[];
   prepTimeMins: number;
+  cookTimeMins?: number;
+  totalTimeMins?: number;
+  servings?: number;
   dietaryType: string;
+  dietaryTags?: string[];
+  budgetTier?: 'budget' | 'balanced' | 'premium';
   primaryTargetIngredient: string;
+  requiredIngredients?: RecipeIngredient[];
   usedIngredients: RecipeIngredient[];
   missingIngredients: RecipeIngredient[];
   instructions: string[];
+  substitutions?: RecipeSubstitution[];
+  allergyWarnings?: string[];
+  pantryUtilizationPct?: number;
+  expiringItemsUsed?: string[];
+  rankingReasons?: string[];
   wasteReductionScore: number;
   matchScore?: number;
+}
+
+export type DayOfWeek =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+export type MealSlot = 'breakfast' | 'lunch' | 'dinner' | 'snacks';
+
+export interface MealPlanItem {
+  id: string;
+  dayOfWeek: DayOfWeek;
+  mealSlot: MealSlot;
+  recipeId?: string;
+  recipeTitle: string;
+  servings: number;
+  baseServings?: number;
+  ingredients: {
+    name: string;
+    numericQuantity: number;
+    unit: string;
+  }[];
+  notes?: string;
+}
+
+export interface MealPlanShoppingDiff {
+  toAdd: {
+    name: string;
+    category: string;
+    quantity: number;
+    unit: string;
+    isEstimatedQuantity: boolean;
+    reason: string;
+    meals: string[];
+  }[];
+  alreadyInPantry: {
+    name: string;
+    requiredQuantity: number;
+    unit: string;
+    meals: string[];
+  }[];
+  alreadyOnShoppingList: {
+    name: string;
+    missingQuantity: number;
+    unit: string;
+    meals: string[];
+  }[];
+  overlapIngredientsCount: number;
+}
+
+export interface ReplenishmentPrediction {
+  name: string;
+  normalizedName: string;
+  category: string;
+  prediction: string;
+  estimatedDaysUntilRunout: number | null;
+  recommendedShoppingDate: string | null;
+  suggestedQuantity: number | null;
+  unit: string;
+  confidence: 'high' | 'medium' | 'low' | 'insufficient';
+  dataSufficiency: 'sufficient' | 'limited' | 'insufficient';
+  supportingData: {
+    currentQuantity: number;
+    purchasedCount: number;
+    consumedCount: number;
+    wastedCount: number;
+  };
+  explanation: string;
+}
+
+export interface PredictionReport {
+  dataSufficiency: 'sufficient' | 'limited' | 'insufficient';
+  message: string;
+  predictions: ReplenishmentPrediction[];
+  frequentlyPurchased: {
+    name: string;
+    category: string;
+    purchaseCount: number;
+    activeQuantity: number;
+    unit: string;
+  }[];
+  frequentlyWasted: {
+    name: string;
+    category: string;
+    wastedCount: number;
+    wastedQuantity: number;
+    unit: string;
+  }[];
+  overbuyingAlerts: {
+    name: string;
+    reason: string;
+    suggestion: string;
+  }[];
+  totalHistoryEvents: number;
+}
+
+export type CopilotClaimType =
+  | 'verified_household'
+  | 'calculated_stat'
+  | 'estimated_prediction'
+  | 'ai_recommendation';
+
+export interface CopilotActionSuggestion {
+  type: 'add_to_shopping_list';
+  label: string;
+  requiresConfirmation: boolean;
+  payload: {
+    name: string;
+    quantity: number;
+    unit: string;
+    category: string;
+  };
+}
+
+export interface CopilotMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  claimType?: CopilotClaimType;
+  toolsUsed?: string[];
+  provider?: string;
+  llmActive?: boolean;
+  actionSuggestion?: CopilotActionSuggestion | null;
+  actionApplied?: boolean;
+  createdAt: string;
+}
+
+export interface HouseholdInsightHighlight {
+  id: string;
+  type: 'expiry' | 'recipe' | 'replenishment' | 'overbuying' | 'spending';
+  message: string;
+  basis: 'verified_household' | 'calculated_stat' | 'estimated_prediction';
+  targetScreen: ScreenType;
 }
 
 export interface ShoppingItem {
@@ -215,7 +374,62 @@ export interface HouseholdProfile {
   name: string;
   language: 'en' | 'hi' | 'kn' | 'ta' | 'te';
   dietaryPrefs: string[];
+  allergies?: string[];
+  cuisinePrefs?: string[];
+  budgetPreference?: 'budget' | 'balanced' | 'premium';
   membersCount: number;
+}
+
+export type AuthStatus =
+  | 'initializing'
+  | 'unauthenticated'
+  | 'guest'
+  | 'authenticated'
+  | 'awaiting_verification'
+  | 'password_recovery'
+  | 'error';
+
+export type HouseholdRole = 'owner' | 'admin' | 'member';
+
+export interface UserProfileRecord {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  activeHouseholdId: string | null;
+}
+
+export interface HouseholdRecord {
+  id: string;
+  name: string;
+  ownerId: string | null;
+  timezone: string;
+  preferredCurrency: string;
+  role: HouseholdRole;
+  membersCount: number;
+}
+
+export interface UserPreferencesRecord {
+  language: 'en' | 'hi' | 'kn' | 'ta' | 'te';
+  dietaryPrefs: string[];
+  darkMode: boolean;
+  allergies?: string[];
+  cuisinePrefs?: string[];
+  budgetPreference?: 'budget' | 'balanced' | 'premium';
+}
+
+export interface AuthSessionSummary {
+  userId: string;
+  email: string | null;
+  emailVerified: boolean;
+  fullName: string | null;
+}
+
+export interface GuestDataSummary {
+  inventoryCount: number;
+  shoppingCount: number;
+  wasteCount: number;
+  hasMeaningfulData: boolean;
+  duplicateNamesCount: number;
 }
 
 export type ScreenType =
@@ -228,6 +442,8 @@ export type ScreenType =
   | 'scan'
   | 'scan-review'
   | 'recipes'
+  | 'meal-planner'
+  | 'copilot'
   | 'shopping'
   | 'insights'
   | 'profile';

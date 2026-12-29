@@ -138,7 +138,7 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
             <span>Weekly Meal Planner</span>
           </h1>
           <p className="text-xs text-slate-500">
-            Plan Monday–Sunday meals with ingredient overlap & pantry-checked shopping diff
+            Plan your week and check what you still need to buy.
           </p>
         </div>
 
@@ -176,7 +176,26 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
         </div>
       )}
 
-      {/* Day Tabs (Mon - Sun) */}
+      <details className="rounded-2xl border border-emerald-700/30 p-4">
+        <summary className="cursor-pointer font-semibold">Week at a glance · {mealPlanItems.length} meals</summary>
+        <p className="mt-2 text-xs">Choose an open slot to plan a meal. Select a booked slot to review the day.</p>
+        <div className="mt-3 grid grid-cols-4 gap-1 text-xs">
+          {DAYS.map(day => <React.Fragment key={day.key}>
+            <h3 className="col-span-4 mt-2 font-bold">{day.label}</h3>
+            {SLOTS.map(slot => {
+              const meals = mealPlanItems.filter(m=>m.dayOfWeek===day.key && m.mealSlot===slot.key);
+              return <button key={slot.key} className="rounded-lg bg-emerald-100 text-emerald-950 text-left break-words p-2 hover:bg-lime-100"
+                aria-label={day.label+' '+slot.label+' '+(meals.map(m=>m.recipeTitle).join(', ')||'Add meal')}
+                onClick={()=>{setSelectedDay(day.key); if(!meals.length){setAddingSlot(slot.key);setServingsInput(2);}else document.getElementById('day-view')?.scrollIntoView({block:'center'});}}>
+                <span className="block font-medium">{slot.label}</span>
+                {meals.map(m=><span className="block mt-1" key={m.id}>{m.recipeTitle} · {m.servings} servings</span>)}
+                {!meals.length && <span>+ Add</span>}
+              </button>;
+            })}
+          </React.Fragment>)}
+        </div>
+      </details>
+      <div id="day-view" />
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {DAYS.map((day) => {
           const count = mealPlanItems.filter((m) => m.dayOfWeek === day.key).length;

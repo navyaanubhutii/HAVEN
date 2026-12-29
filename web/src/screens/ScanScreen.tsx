@@ -9,14 +9,14 @@ interface ScanScreenProps {
 }
 
 export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComplete }) => {
-  const [scanMode, setScanMode] = useState<'receipt' | 'product' | 'barcode' | 'multi'>('receipt');
+  const scanMode = 'receipt';
   const [isProcessing, setIsProcessing] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [scanError, setScanError] = useState('');
 
   const handleScanAction = async (file?: File) => {
     setScanError('');
-    if (!file) { setScanError('Upload a text receipt or add items manually. Photo OCR is not connected.'); return; }
+    if (!file) { setScanError('Upload a receipt photo or text file.'); return; }
     setIsProcessing(true);
     try {
       const result = await api.extractScanItems(scanMode, file);
@@ -25,7 +25,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
         onScanComplete(result.detected_items);
         onNavigate('scan-review');
       } else {
-        setScanError('Nothing was extracted. Upload a .txt receipt, or add groceries manually.');
+        setScanError(result.message || 'Nothing was extracted. Try a clearer receipt or add groceries manually.');
       }
     } catch (err) {
       setIsProcessing(false);
@@ -49,58 +49,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
       {/* Development Mode Notice */}
       <div className="p-3 rounded-2xl bg-haven-50 dark:bg-haven-950/40 border border-haven-200 dark:border-haven-800 text-xs text-haven-900 dark:text-haven-100 flex items-center gap-2">
         <Info className="w-4 h-4 text-haven-600 shrink-0" />
-        <span><span className="font-bold">Transparent scanning:</span> Text receipts can be parsed for review. Image and barcode recognition require a future OCR integration. No sample grocery items are invented.</span>
-      </div>
-
-      {/* Mode Selector Tabs */}
-      <div className="grid grid-cols-4 gap-2">
-        <button
-          onClick={() => setScanMode('receipt')}
-          className={`p-3 rounded-2xl flex flex-col items-center text-center transition-all ${
-            scanMode === 'receipt'
-              ? 'bg-haven-600 text-white font-bold shadow-md'
-              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          <FileText className="w-5 h-5 mb-1" />
-          <span className="text-[11px]">Receipt</span>
-        </button>
-
-        <button
-          onClick={() => setScanMode('product')}
-          className={`p-3 rounded-2xl flex flex-col items-center text-center transition-all ${
-            scanMode === 'product'
-              ? 'bg-haven-600 text-white font-bold shadow-md'
-              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          <Package className="w-5 h-5 mb-1" />
-          <span className="text-[11px]">Product</span>
-        </button>
-
-        <button
-          onClick={() => setScanMode('barcode')}
-          className={`p-3 rounded-2xl flex flex-col items-center text-center transition-all ${
-            scanMode === 'barcode'
-              ? 'bg-haven-600 text-white font-bold shadow-md'
-              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          <QrCode className="w-5 h-5 mb-1" />
-          <span className="text-[11px]">Barcode</span>
-        </button>
-
-        <button
-          onClick={() => setScanMode('multi')}
-          className={`p-3 rounded-2xl flex flex-col items-center text-center transition-all ${
-            scanMode === 'multi'
-              ? 'bg-haven-600 text-white font-bold shadow-md'
-              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
-          }`}
-        >
-          <Layers className="w-5 h-5 mb-1" />
-          <span className="text-[11px]">Multi-Scan</span>
-        </button>
+        <span><span className="font-bold">Transparent scanning:</span> Receipt photos use local OCR when installed on the server. Text files also work. Barcode lookup and product recognition are not supported yet.</span>
       </div>
 
       {/* Main Camera Viewfinder Box */}
@@ -122,7 +71,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
           <div className="space-y-4">
             <Loader2 className="w-12 h-12 text-haven-600 animate-spin mx-auto" />
             <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-white">Extracting items from image...</h3>
+              <h3 className="font-bold text-base text-slate-900 dark:text-white">Reading your receipt...</h3>
               <p className="text-xs text-slate-500 mt-1">Preparing candidate items for human review</p>
             </div>
           </div>
@@ -155,10 +104,10 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
 
               <label className="w-full py-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer hover:bg-slate-50">
                 <Upload className="w-4 h-4" />
-                <span>Upload Receipt Text</span>
+                <span>Upload Receipt Photo or Text</span>
                 <input
                   type="file"
-                  accept=".txt,.csv,text/plain,text/csv"
+                  accept="image/jpeg,image/png,image/webp,.txt,.csv,text/plain,text/csv"
                   onChange={handleFileChange}
                   className="hidden"
                 />

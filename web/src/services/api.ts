@@ -124,43 +124,8 @@ export const api = {
       }
     } catch (e) {}
 
-    // Fallback simulated extraction for offline dev testing (requires human review)
-    const today = new Date().toISOString().split('T')[0];
-    return {
-      success: true,
-      method: 'offline_dev_simulation',
-      detected_items: [
-        {
-          name: 'Amul T-Special Milk',
-          category: 'Dairy',
-          quantity: 2,
-          unit: 'L',
-          purchaseDate: today,
-          expiryDate: new Date(Date.now() + 86400000 * 2).toISOString().split('T')[0],
-          confidence: 0.96,
-          storageLocation: 'Fridge'
-        },
-        {
-          name: 'Whole Wheat Bread',
-          category: 'Bakery',
-          quantity: 1,
-          unit: 'pack',
-          purchaseDate: today,
-          expiryDate: new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0],
-          confidence: 0.94,
-          storageLocation: 'Pantry'
-        },
-        {
-          name: 'Fresh Hybrid Tomatoes',
-          category: 'Vegetables',
-          quantity: 1,
-          unit: 'kg',
-          purchaseDate: today,
-          expiryDate: new Date(Date.now() + 86400000 * 5).toISOString().split('T')[0],
-          confidence: 0.91,
-          storageLocation: 'Pantry'
-        }
-      ]
-    };
+    // Never fabricate scanned groceries when OCR is unavailable.
+    return { success: false, method: 'unavailable', detected_items: [] };
+
   }
 };

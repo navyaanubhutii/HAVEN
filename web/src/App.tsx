@@ -1,3 +1,4 @@
+import { householdAnswer } from './services/householdAnswers';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ScreenType,
@@ -750,8 +751,8 @@ function HavenShell() {
       }).catch(() => {});
     }
 
-    let assistantReply: Omit<CopilotMessage, 'id' | 'role' | 'createdAt'> | null = null;
-    if (status === 'authenticated' && session?.access_token) {
+    let assistantReply: Omit<CopilotMessage, 'id' | 'role' | 'createdAt'> | null = householdAnswer(question,inventory,shoppingList,mealPlanItems,wasteHistory);
+    if (!assistantReply && status === 'authenticated' && session?.access_token) {
       const remote = await api.askCopilot(session.access_token, {
         question,
         inventory_items: inventory,

@@ -16,6 +16,7 @@ interface CopilotScreenProps {
 }
 
 const SUGGESTED_QUESTIONS = [
+  'What is on my shopping list?', 'Which items have no expiry date?', 'What meals are planned for Monday?', 'What did I discard most recently?',
   'What can I cook tonight?',
   'What is expiring this week?',
   'Do I need to buy milk?',

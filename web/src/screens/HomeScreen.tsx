@@ -1,7 +1,7 @@
 import React from 'react';
+import { ArrowRight, ArrowUpRight, Camera, CheckCircle2, ChefHat, Clock3, Leaf, Plus, ShoppingBasket, Sparkles, WifiOff } from 'lucide-react';
 import { InventoryItem, Recipe, ScreenType } from '../types';
-import { Camera, PlusCircle, Package, ShoppingBag, AlertTriangle, Sparkles, CheckCircle, ArrowRight, HeartPulse, Wifi, WifiOff } from 'lucide-react';
-import { computePantryHealthScore } from '../services/store';
+import { computeDaysAndStatus, computePantryHealthScore } from '../services/store';
 
 interface HomeScreenProps {
   inventory: InventoryItem[];
@@ -11,248 +11,105 @@ interface HomeScreenProps {
   onSelectRecipe: (recipe: Recipe) => void;
 }
 
+const dayLabel = (days: number) => days < 0 ? 'Expired' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({
-  inventory,
-  suggestedRecipe,
-  isBackendOnline = true,
-  onNavigate,
-  onSelectRecipe
+  inventory, suggestedRecipe, isBackendOnline = true, onNavigate, onSelectRecipe
 }) => {
-  const pantryHealth = computePantryHealthScore(inventory);
-
-  // Extract actual priorities
-  const expiringToday = inventory.filter((i) => i.status === 'expiring_today');
-  const useSoon = inventory.filter((i) => i.status === 'use_soon');
-  const expired = inventory.filter((i) => i.status === 'expired');
-
-  const priorities = [...expiringToday, ...useSoon, ...expired];
-
-  const getTimeGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Good morning';
-    if (hour < 18) return 'Good afternoon';
-    return 'Good evening';
-  };
-
+  const items = inventory.map(item => ({ ...item, ...computeDaysAndStatus(item.expiryDate) }));
+  const urgent = items.filter(item => item.daysRemaining <= 3).sort((a, b) => a.daysRemaining - b.daysRemaining);
+  const freshness = computePantryHealthScore(inventory);
+  const freshCount = items.filter(item => item.daysRemaining > 3).length;
+  const nextToUse = urgent.filter(item => item.daysRemaining >= 0);
+  const today = new Intl.DateTimeFormat('en-IN', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
+  const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
   return (
-    <div className="space-y-6 pb-24 animate-fade-in max-w-md mx-auto">
-      {/* Top Greeting & Pantry Health */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-              <span>{getTimeGreeting()}</span>
-              <span className="text-xl">🌿</span>
-            </h1>
-          </div>
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-            Here is what needs your attention in your home today.
-          </p>
-        </div>
-
-        {/* Pantry Health Badge */}
-        <div
-          onClick={() => onNavigate('insights')}
-          className="cursor-pointer glass-panel px-3.5 py-2 rounded-2xl flex items-center gap-2 hover:scale-105 transition-transform"
-        >
-          <div className="relative w-8 h-8 rounded-full bg-haven-100 dark:bg-haven-900 flex items-center justify-center text-haven-600 dark:text-haven-300 font-extrabold text-xs">
-            <HeartPulse className="w-4 h-4 text-haven-600 dark:text-haven-400" />
-          </div>
+    <div className="haven-dashboard animate-fade-in pb-28">
+      <section className="haven-intro">
+        <div className="haven-eyebrow"><span className="haven-live-dot" /> YOUR HOME, IN HARMONY <span className="haven-eyebrow-line" /></div>
+        <div className="haven-intro-heading">
           <div>
-            <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Pantry Health</div>
-            <div className="text-sm font-extrabold text-haven-700 dark:text-haven-300">{pantryHealth}%</div>
+            <p className="haven-date">{today}</p>
+            <h1>{greeting}<span className="haven-heading-stop">.</span></h1>
+            <p className="haven-intro-copy">A calmer, smarter way to care for everything in your kitchen.</p>
           </div>
+          <div className="haven-sun-mark" aria-hidden="true"><Leaf size={34} strokeWidth={1.3} /></div>
         </div>
-      </div>
+      </section>
 
-      {/* Backend Status Notification */}
       {!isBackendOnline && (
-        <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/40 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-amber-600" />
-            <span>FastAPI Server Offline — Running on Local Storage fallback mode</span>
-          </div>
+        <div className="haven-local-notice" role="status">
+          <WifiOff size={17} /><span>Local-first mode is active. Pantry and shopping changes remain on this device.</span>
         </div>
       )}
 
-      {/* TODAY'S PRIORITIES SECTION */}
-      <div className="glass-panel p-5 rounded-3xl space-y-3.5 border border-slate-200/80 dark:border-slate-800 shadow-sm">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-amber-500" />
-            <h2 className="text-base font-bold text-slate-900 dark:text-white">Today's priorities</h2>
-          </div>
-          <button
-            onClick={() => onNavigate('pantry')}
-            className="text-xs font-semibold text-haven-600 dark:text-haven-400 flex items-center gap-1 hover:underline"
-          >
-            <span>View all ({inventory.length})</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {priorities.length === 0 ? (
-          <div className="py-5 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 rounded-2xl border border-emerald-200/60 dark:border-emerald-900/40">
-            🟢 All items in your pantry are fresh! No urgent expiries.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {priorities.slice(0, 3).map((item) => {
-              const isToday = item.status === 'expiring_today';
-              const isExpired = item.status === 'expired';
-
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => onNavigate('pantry')}
-                  className="flex items-center justify-between p-3 rounded-2xl bg-white/70 dark:bg-slate-900/70 border border-slate-100 dark:border-slate-800 cursor-pointer hover:border-haven-300 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm">
-                      {isExpired ? '🔴' : isToday ? '🔴' : '🟡'}
-                    </span>
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                        {item.name}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {item.storageLocation} • {item.quantity} {item.unit}
-                      </div>
-                    </div>
-                  </div>
-
-                  <span
-                    className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                      isExpired
-                        ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
-                        : isToday
-                        ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
-                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                    }`}
-                  >
-                    {isExpired
-                      ? 'Expired'
-                      : isToday
-                      ? 'Expires today'
-                      : `Expires in ${item.daysRemaining} days`}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* HAVEN SUGGESTS RECIPE SECTION */}
-      {suggestedRecipe && (
-        <div className="relative overflow-hidden p-5 rounded-3xl bg-gradient-to-br from-haven-700 to-haven-900 text-white shadow-md">
-          <div className="absolute top-0 right-0 p-4 opacity-10">
-            <Sparkles className="w-32 h-32 text-white" />
-          </div>
-
-          <div className="relative z-10 space-y-3">
-            <div className="flex items-center gap-2 text-amber-300 text-xs font-bold tracking-wider uppercase">
-              <Sparkles className="w-4 h-4" />
-              <span>Haven Recipe Suggestion</span>
+      <section className="haven-hero">
+        <div className="haven-hero-orb haven-hero-orb-one" /><div className="haven-hero-orb haven-hero-orb-two" />
+        <div className="haven-hero-content">
+          <div className="haven-hero-top"><span><Sparkles size={14} /> YOUR DAILY BRIEFING</span><span className="haven-hero-edition">HAVEN / 02</span></div>
+          <div className="haven-hero-grid">
+            <div className="haven-hero-main">
+              <h2>{urgent.length === 0 ? 'Everything is in its place.' : `${urgent.length} little thing${urgent.length === 1 ? '' : 's'} need your care.`}</h2>
+              <p>{urgent.length === 0 ? 'Your pantry is looking good. A little attention today goes a long way.' : `${nextToUse.length} item${nextToUse.length === 1 ? '' : 's'} to enjoy soon, with thoughtful ideas to help you use what you have.`}</p>
+              <button onClick={() => onNavigate(urgent.length ? 'pantry' : 'recipes')} className="haven-hero-button">
+                {urgent.length ? 'See what needs attention' : 'Explore recipe ideas'} <ArrowUpRight size={17} />
+              </button>
             </div>
-
-            <div>
-              <h3 className="text-xl font-extrabold tracking-tight">
-                🍝 {suggestedRecipe.title}
-              </h3>
-              <p className="text-xs text-haven-100 mt-1 line-clamp-2">
-                {suggestedRecipe.description}
-              </p>
-            </div>
-
-            <div className="pt-2 border-t border-haven-600/60">
-              <div className="text-[11px] font-semibold text-haven-200 mb-1.5">You have matching items:</div>
-              <div className="flex flex-wrap gap-2">
-                {suggestedRecipe.usedIngredients.slice(0, 4).map((ing, idx) => (
-                  <span
-                    key={idx}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-haven-600/60 text-xs font-medium text-white backdrop-blur-sm"
-                  >
-                    <CheckCircle className="w-3 h-3 text-amber-300" />
-                    <span>{ing.name}</span>
-                  </span>
-                ))}
+            <button onClick={() => onNavigate('insights')} className="haven-health-orbit" aria-label={`View pantry health: ${freshness} percent`}>
+              <div className="haven-health-ring" style={{ background: `conic-gradient(#d6f19d ${freshness}%, rgba(255,255,255,.17) 0)` }}>
+                <div className="haven-health-center"><strong>{freshness}<small>%</small></strong><span>HEALTH</span></div>
               </div>
-            </div>
-
-            <button
-              onClick={() => {
-                onSelectRecipe(suggestedRecipe);
-                onNavigate('recipes');
-              }}
-              className="w-full mt-3 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs shadow-md flex items-center justify-center gap-2 transition-all"
-            >
-              <span>Cook This Recipe</span>
-              <ArrowRight className="w-4 h-4" />
+              <span className="haven-health-caption">PANTRY PULSE <ArrowUpRight size={13} /></span>
             </button>
           </div>
+          <div className="haven-hero-bottom">
+            <span><CheckCircle2 size={15} /> {freshCount} fresh & thriving</span>
+            <span><Clock3 size={15} /> {nextToUse.length} to use soon</span>
+            <span><Leaf size={15} /> Less waste, more living</span>
+          </div>
         </div>
-      )}
+      </section>
 
-      {/* QUICK ACTIONS SECTION */}
-      <div>
-        <h3 className="text-xs font-bold tracking-wider uppercase text-slate-400 mb-3 px-1">
-          Quick actions
-        </h3>
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            onClick={() => onNavigate('scan')}
-            className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3 hover:border-haven-500 transition-colors text-left group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-haven-100 dark:bg-haven-900 text-haven-600 dark:text-haven-300 flex items-center justify-center group-hover:scale-110 transition-transform">
-              <Camera className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-sm text-slate-900 dark:text-white">Scan Receipt</div>
-              <div className="text-[11px] text-slate-500">Auto-extract items</div>
-            </div>
-          </button>
-
-          <button
-            onClick={() => onNavigate('add-item')}
-            className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3 hover:border-haven-500 transition-colors text-left group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 transition-transform">
-              <PlusCircle className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-sm text-slate-900 dark:text-white">Add Item</div>
-              <div className="text-[11px] text-slate-500">Manual entry</div>
-            </div>
-          </button>
-
-          <button
-            onClick={() => onNavigate('pantry')}
-            className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3 hover:border-haven-500 transition-colors text-left group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center group-hover:scale-110 transition-transform">
-              <Package className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-sm text-slate-900 dark:text-white">Pantry</div>
-              <div className="text-[11px] text-slate-500">{inventory.length} items logged</div>
-            </div>
-          </button>
-
-          <button
-            onClick={() => onNavigate('shopping')}
-            className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex items-center gap-3 hover:border-haven-500 transition-colors text-left group"
-          >
-            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center group-hover:scale-110 transition-transform">
-              <ShoppingBag className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-sm text-slate-900 dark:text-white">Shopping</div>
-              <div className="text-[11px] text-slate-500">List & predictions</div>
-            </div>
-          </button>
+      <section className="haven-section">
+        <div className="haven-section-heading"><div><p className="haven-section-kicker">THE THINGS THAT MATTER</p><h2>Your kitchen, at a glance</h2></div><button onClick={() => onNavigate('pantry')}>Open pantry <ArrowUpRight size={16}/></button></div>
+        <div className="haven-stat-grid">
+          <button className="haven-stat-card" onClick={() => onNavigate('pantry')}><span className="haven-stat-symbol">◈</span><strong>{items.length.toString().padStart(2, '0')}</strong><span>Items in your care</span><small>YOUR PANTRY <ArrowUpRight size={12}/></small></button>
+          <button className="haven-stat-card haven-stat-card-warm" onClick={() => onNavigate('pantry')}><span className="haven-stat-symbol">✳</span><strong>{urgent.length.toString().padStart(2, '0')}</strong><span>Need a little love</span><small>UP NEXT <ArrowUpRight size={12}/></small></button>
+          <button className="haven-stat-card haven-stat-card-soft" onClick={() => onNavigate('recipes')}><span className="haven-stat-symbol">✦</span><strong>{freshCount.toString().padStart(2, '0')}</strong><span>Fresh possibilities</span><small>MAKE SOMETHING <ArrowUpRight size={12}/></small></button>
         </div>
-      </div>
+      </section>
+
+      <section className="haven-section">
+        <div className="haven-section-heading"><div><p className="haven-section-kicker">BEFORE IT'S TOO LATE</p><h2>Use these first <span className="haven-section-flower">✳</span></h2></div><button onClick={() => onNavigate('pantry')}>View all <ArrowRight size={16}/></button></div>
+        <div className="haven-priority-list">
+          {urgent.length === 0 ? <div className="haven-empty"><Leaf size={28}/><strong>Nothing urgent on your shelf.</strong><span>You're all caught up. Enjoy that feeling.</span></div> :
+            urgent.slice(0, 4).map((item, idx) => (
+              <button key={item.id} className="haven-priority-item" onClick={() => onNavigate('pantry')}>
+                <span className={`haven-item-index ${item.daysRemaining < 0 ? 'is-expired' : ''}`}>{String(idx + 1).padStart(2, '0')}</span>
+                <span className="haven-priority-name"><strong>{item.name}</strong><small>{item.quantity} {item.unit} · {item.storageLocation}</small></span>
+                <span className={`haven-due ${item.daysRemaining <= 0 ? 'haven-due-urgent' : ''}`}>{dayLabel(item.daysRemaining)}</span>
+                <ArrowUpRight className="haven-priority-arrow" size={17}/>
+              </button>
+            ))
+          }
+        </div>
+      </section>
+
+      <section className="haven-recipe-feature">
+        <div className="haven-recipe-text"><span className="haven-recipe-kicker"><Sparkles size={14}/> THE LITTLE MAGIC OF MAKING</span><h2>Good food.<br/><em>Nothing wasted.</em></h2><p>{suggestedRecipe ? `Tonight's idea: ${suggestedRecipe.title}. Made with what you already have.` : 'Thoughtful meals begin with what is already in your kitchen.'}</p><button onClick={() => { if (suggestedRecipe) onSelectRecipe(suggestedRecipe); onNavigate('recipes'); }}>Find something delicious <ArrowUpRight size={17}/></button></div>
+        <div className="haven-recipe-illustration" aria-hidden="true"><span>✳</span><span>◌</span><span>✺</span></div>
+      </section>
+
+      <section className="haven-section haven-quick-section">
+        <div className="haven-section-heading"><div><p className="haven-section-kicker">AT YOUR FINGERTIPS</p><h2>Make space for better</h2></div></div>
+        <div className="haven-actions">
+          <button onClick={() => onNavigate('add-item')}><span className="haven-action-icon"><Plus size={23}/></span><span><strong>Add something</strong><small>Keep your pantry in sync</small></span><ArrowUpRight size={18}/></button>
+          <button onClick={() => onNavigate('scan')}><span className="haven-action-icon"><Camera size={22}/></span><span><strong>Scan a receipt</strong><small>Import from receipt text</small></span><ArrowUpRight size={18}/></button>
+          <button onClick={() => onNavigate('shopping')}><span className="haven-action-icon"><ShoppingBasket size={22}/></span><span><strong>Shopping list</strong><small>Only buy what you need</small></span><ArrowUpRight size={18}/></button>
+          <button onClick={() => onNavigate('recipes')}><span className="haven-action-icon"><ChefHat size={22}/></span><span><strong>Find a recipe</strong><small>Cook with intention</small></span><ArrowUpRight size={18}/></button>
+        </div>
+      </section>
+      <footer className="haven-dashboard-footer">A LITTLE MORE INTENTIONAL, EVERY DAY. <span>✳</span> HAVEN</footer>
     </div>
   );
 };

@@ -17,8 +17,8 @@ def extract_items_from_receipt_text(raw_text: str) -> List[Dict[str, Any]]:
         if not line or len(line) > 140 or any(x in line.lower() for x in ignored):
             continue
         # Remove leading quantities and trailing price, preserve genuine product names.
-        line = re.sub(r"^\\s*\\d+(?:[.,]\\d+)?\\s*[xX*]?\\s+", "", line)
-        line = re.sub(r"\\s+(?:₹|Rs\\.?|INR|\\$)?\\s*\\d+(?:[.,]\\d{1,2})?\\s*$", "", line).strip(" -:|")
+        line = re.sub(r"^\s*\d+(?:[.,]\d+)?\s*[xX*]?\s+", "", line)
+        line = re.sub(r"\s+(?:₹|Rs\.?|INR|\$)?\s*\d+(?:[.,]\d{1,2})?\s*$", "", line).strip(" -:|")
         if len(line) < 3 or not re.search(r"[A-Za-z]{3}", line):
             continue
         category = infer_category(line)

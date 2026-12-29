@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { InventoryItem, ScreenType } from '../types';
+import { ALL_CATEGORIES, COMMON_UNITS, InventoryItem, ScreenType } from '../types';
 import { ArrowLeft, Sparkles, Check, Info } from 'lucide-react';
 import { api } from '../services/api';
+import { addDaysToISO, getLocalTodayISO } from '../services/store';
 
 interface AddItemScreenProps {
   onNavigate: (screen: ScreenType) => void;
@@ -14,7 +15,7 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
   const [quantity, setQuantity] = useState<number>(1);
   const [unit, setUnit] = useState<string>('pcs');
   const [price, setPrice] = useState<string>('');
-  const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [purchaseDate, setPurchaseDate] = useState<string>(getLocalTodayISO());
   const [expiryDate, setExpiryDate] = useState<string>('');
   const [storageLocation, setStorageLocation] = useState<InventoryItem['storageLocation']>('Fridge');
   const [isEstimated, setIsEstimated] = useState<boolean>(true);
@@ -23,15 +24,13 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
   // Call API for estimated shelf life when category or name changes
   useEffect(() => {
     let isSubscribed = true;
-    api.estimateExpiryDays(name, category).then((days) => {
+    api.estimateExpiryDays(name, category, purchaseDate).then((days) => {
       if (isSubscribed && isEstimated) {
-        const calcDate = new Date();
-        calcDate.setDate(calcDate.getDate() + days);
-        setExpiryDate(calcDate.toISOString().split('T')[0]);
+        setExpiryDate(addDaysToISO(purchaseDate, days));
       }
     });
     return () => { isSubscribed = false; };
-  }, [category, name, isEstimated]);
+  }, [category, name, purchaseDate, isEstimated]);
 
   const handleExpiryChange = (val: string) => {
     setExpiryDate(val);
@@ -66,7 +65,8 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
       purchaseDate,
       expiryDate,
       storageLocation,
-      isEstimatedExpiry: isEstimated
+      isEstimatedExpiry: isEstimated,
+      expirySource: isEstimated ? 'estimated' : 'user_entered'
     });
 
     onNavigate('pantry');
@@ -135,13 +135,9 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
               onChange={(e) => setUnit(e.target.value)}
               className="w-full px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-haven-600 text-sm"
             >
-              <option value="pcs">pcs</option>
-              <option value="pack">pack</option>
-              <option value="kg">kg</option>
-              <option value="g">g</option>
-              <option value="L">L</option>
-              <option value="ml">ml</option>
-              <option value="box">box</option>
+              {COMMON_UNITS.map((u) => (
+                <option key={u} value={u}>{u}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -156,15 +152,9 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
               onChange={(e) => setCategory(e.target.value as any)}
               className="w-full px-4 py-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-haven-600 text-sm"
             >
-              <option value="Dairy">Dairy</option>
-              <option value="Vegetables">Vegetables</option>
-              <option value="Fruits">Fruits</option>
-              <option value="Grains">Grains</option>
-              <option value="Snacks">Snacks</option>
-              <option value="Beverages">Beverages</option>
-              <option value="Bakery">Bakery</option>
-              <option value="Household">Household</option>
-              <option value="Other">Other</option>
+              {ALL_CATEGORIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
             </select>
           </div>
 

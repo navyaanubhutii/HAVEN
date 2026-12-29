@@ -1,6 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { ScreenType, InventoryItem, ExtractedScanItem, Recipe, ShoppingItem, InsightsData, HouseholdProfile, WasteHistoryItem } from './types';
-import { computeDaysAndStatus, computePantryHealthScore } from './services/store';
+import {
+  ScreenType,
+  InventoryItem,
+  ExtractedScanItem,
+  Recipe,
+  ShoppingItem,
+  InsightsData,
+  HouseholdProfile,
+  WasteHistoryItem,
+  ScanExtractionResult,
+  ScanCommitOperation,
+} from './types';
+import {
+  addDaysToISO,
+  combineQuantities,
+  computeDaysAndStatus,
+  computePantryHealthScore,
+  getLocalTodayISO,
+} from './services/store';
 import { api } from './services/api';
 
 // Import Screens
@@ -40,7 +57,7 @@ export function App() {
     if (saved) {
       try { return (JSON.parse(saved) as InventoryItem[]).map(item => ({ ...item, ...computeDaysAndStatus(item.expiryDate) })); } catch (e) {}
     }
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLocalTodayISO();
     return [
       {
         id: 'item-101',
@@ -54,7 +71,8 @@ export function App() {
         price: 40,
         status: 'expiring_today',
         daysRemaining: 0,
-        isEstimatedExpiry: false
+        isEstimatedExpiry: false,
+        expirySource: 'user_entered'
       },
       {
         id: 'item-102',
@@ -63,12 +81,13 @@ export function App() {
         quantity: 2,
         unit: 'L',
         purchaseDate: today,
-        expiryDate: new Date(Date.now() + 86400000).toISOString().split('T')[0], // Tomorrow
+        expiryDate: addDaysToISO(today, 1), // Tomorrow
         storageLocation: 'Fridge',
         price: 66,
         status: 'use_soon',
         daysRemaining: 1,
-        isEstimatedExpiry: false
+        isEstimatedExpiry: false,
+        expirySource: 'user_entered'
       },
       {
         id: 'item-103',
@@ -77,12 +96,13 @@ export function App() {
         quantity: 1,
         unit: 'pack',
         purchaseDate: today,
-        expiryDate: new Date(Date.now() + 86400000 * 3).toISOString().split('T')[0],
+        expiryDate: addDaysToISO(today, 3),
         storageLocation: 'Pantry',
         price: 45,
         status: 'use_soon',
         daysRemaining: 3,
-        isEstimatedExpiry: true
+        isEstimatedExpiry: true,
+        expirySource: 'estimated'
       },
       {
         id: 'item-104',
@@ -91,12 +111,13 @@ export function App() {
         quantity: 1,
         unit: 'kg',
         purchaseDate: today,
-        expiryDate: new Date(Date.now() + 86400000 * 5).toISOString().split('T')[0],
+        expiryDate: addDaysToISO(today, 5),
         storageLocation: 'Pantry',
         price: 50,
         status: 'fresh',
         daysRemaining: 5,
-        isEstimatedExpiry: true
+        isEstimatedExpiry: true,
+        expirySource: 'estimated'
       },
       {
         id: 'item-105',
@@ -105,11 +126,12 @@ export function App() {
         quantity: 200,
         unit: 'g',
         purchaseDate: today,
-        expiryDate: new Date(Date.now() + 86400000 * 14).toISOString().split('T')[0],
+        expiryDate: addDaysToISO(today, 14),
         storageLocation: 'Pantry',
         status: 'fresh',
         daysRemaining: 14,
-        isEstimatedExpiry: true
+        isEstimatedExpiry: true,
+        expirySource: 'estimated'
       },
       {
         id: 'item-106',
@@ -118,12 +140,13 @@ export function App() {
         quantity: 500,
         unit: 'g',
         purchaseDate: today,
-        expiryDate: new Date(Date.now() + 86400000 * 120).toISOString().split('T')[0],
+        expiryDate: addDaysToISO(today, 120),
         storageLocation: 'Cabinet',
         price: 80,
         status: 'fresh',
         daysRemaining: 120,
-        isEstimatedExpiry: true
+        isEstimatedExpiry: true,
+        expirySource: 'estimated'
       }
     ];
   });
@@ -147,6 +170,7 @@ export function App() {
     return [];
   });
 
+  const [pendingScanResult, setPendingScanResult] = useState<ScanExtractionResult | null>(null);
   const [pendingScanItems, setPendingScanItems] = useState<ExtractedScanItem[]>([]);
 
   const [profile, setProfile] = useState<HouseholdProfile>({
@@ -288,24 +312,92 @@ export function App() {
     setInventory(inventory.filter((i) => i.id !== id));
   };
 
-  const handleConfirmScanItems = (scanItems: ExtractedScanItem[]) => {
-    const newItems: InventoryItem[] = scanItems.map((sc, idx) => {
-      const { daysRemaining, status } = computeDaysAndStatus(sc.expiryDate);
-      return {
-        id: `item-scan-${Date.now()}-${idx}`,
-        name: sc.name,
-        category: sc.category,
-        quantity: sc.quantity,
-        unit: sc.unit,
-        purchaseDate: sc.purchaseDate,
-        expiryDate: sc.expiryDate,
-        storageLocation: sc.storageLocation,
-        status,
-        daysRemaining,
-        isEstimatedExpiry: true
-      };
+  const handleConfirmScanItems = (
+    operations: ScanCommitOperation[]
+  ): { addedCount: number; combinedCount: number; skippedCount: number } => {
+    let addedCount = 0;
+    let combinedCount = 0;
+    let skippedCount = 0;
+    const nowTs = Date.now();
+
+    setInventory((prev) => {
+      const next = [...prev];
+      const newBatches: InventoryItem[] = [];
+
+      operations.forEach((op, idx) => {
+        if (op.action === 'skip') {
+          skippedCount += 1;
+          return;
+        }
+        const sc = op.item;
+        const expirySource = sc.expirySource || (sc.isEstimatedExpiry ? 'estimated' : 'user_entered');
+        const { daysRemaining, status } = computeDaysAndStatus(sc.expiryDate);
+
+        if (op.action === 'combine' && op.targetItemId) {
+          const targetIdx = next.findIndex((i) => i.id === op.targetItemId);
+          if (targetIdx !== -1) {
+            const existing = next[targetIdx];
+            const combined = combineQuantities(existing.quantity, existing.unit, sc.quantity, sc.unit);
+            const differentExpiry = Boolean(existing.expiryDate && sc.expiryDate && existing.expiryDate !== sc.expiryDate);
+            if (combined && (!differentExpiry || op.confirmedDifferentExpiryMerge)) {
+              // Keep earlier expiry date conservatively when combining batches
+              const keptExpiry =
+                existing.expiryDate && sc.expiryDate
+                  ? existing.expiryDate <= sc.expiryDate
+                    ? existing.expiryDate
+                    : sc.expiryDate
+                  : existing.expiryDate || sc.expiryDate;
+              const keptSource =
+                existing.expiryDate && sc.expiryDate && sc.expiryDate < existing.expiryDate
+                  ? expirySource
+                  : existing.expirySource || (existing.isEstimatedExpiry ? 'estimated' : 'user_entered');
+              const updatedMeta = computeDaysAndStatus(keptExpiry);
+              next[targetIdx] = {
+                ...existing,
+                quantity: combined.quantity,
+                unit: combined.unit,
+                expiryDate: keptExpiry,
+                expirySource: keptSource,
+                isEstimatedExpiry: keptSource === 'estimated',
+                price:
+                  existing.price !== undefined || sc.totalPrice != null
+                    ? Math.round(((existing.price || 0) + (sc.totalPrice || 0)) * 100) / 100
+                    : undefined,
+                daysRemaining: updatedMeta.daysRemaining,
+                status: updatedMeta.status,
+              };
+              combinedCount += 1;
+              return;
+            }
+          }
+        }
+
+        newBatches.push({
+          id: `item-scan-${nowTs}-${idx}`,
+          name: sc.name.trim(),
+          category: sc.category,
+          quantity: sc.quantity,
+          unit: sc.unit,
+          purchaseDate: sc.purchaseDate,
+          expiryDate: sc.expiryDate,
+          storageLocation: sc.storageLocation,
+          price: sc.totalPrice != null ? sc.totalPrice : undefined,
+          unitPrice: sc.unitPrice != null ? sc.unitPrice : undefined,
+          currency: sc.currency || undefined,
+          status,
+          daysRemaining,
+          isEstimatedExpiry: expirySource === 'estimated',
+          expirySource,
+        });
+        addedCount += 1;
+      });
+
+      return [...newBatches, ...next];
     });
-    setInventory([...newItems, ...inventory]);
+
+    setPendingScanItems([]);
+    setPendingScanResult(null);
+    return { addedCount, combinedCount, skippedCount };
   };
 
   /**
@@ -379,17 +471,17 @@ export function App() {
 
   const handleMoveShoppingToPantry = (item: ShoppingItem) => {
     setShoppingList(shoppingList.filter((s) => s.id !== item.id));
-    const calcDate = new Date();
-    calcDate.setDate(calcDate.getDate() + 7);
+    const today = getLocalTodayISO();
     handleAddItem({
       name: item.name,
       category: (item.category as any) || 'Other',
       quantity: item.quantity,
       unit: item.unit,
-      purchaseDate: new Date().toISOString().split('T')[0],
-      expiryDate: calcDate.toISOString().split('T')[0],
+      purchaseDate: today,
+      expiryDate: addDaysToISO(today, 7),
       storageLocation: 'Pantry',
-      isEstimatedExpiry: true
+      isEstimatedExpiry: true,
+      expirySource: 'estimated'
     });
   };
 
@@ -477,13 +569,21 @@ export function App() {
         return (
           <ScanScreen
             onNavigate={setCurrentScreen}
-            onScanComplete={(items) => setPendingScanItems(items)}
+            onScanComplete={(result) => {
+              setPendingScanResult(result);
+              setPendingScanItems(result.detected_items);
+            }}
           />
         );
       case 'scan-review':
         return (
           <ScanReviewScreen
             pendingItems={pendingScanItems}
+            existingInventory={inventory}
+            receiptMeta={pendingScanResult?.receiptMeta}
+            ocrDiagnostics={pendingScanResult?.ocrDiagnostics}
+            warnings={pendingScanResult?.warnings}
+            method={pendingScanResult?.method}
             onNavigate={setCurrentScreen}
             onConfirmAddToPantry={handleConfirmScanItems}
           />
@@ -549,7 +649,7 @@ export function App() {
         />
       )}
 
-      <main className={`flex-1 p-4 mx-auto w-full ${currentScreen === "home" ? "max-w-6xl" : "max-w-xl"}`}>
+      <main className={`flex-1 p-4 mx-auto w-full ${currentScreen === "home" ? "max-w-6xl" : currentScreen === "scan" || currentScreen === "scan-review" ? "max-w-4xl" : "max-w-xl"}`}>
         {renderScreen()}
       </main>
 

@@ -1,101 +1,157 @@
+import logging
 import os
-import uvicorn
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional
 
-from expiry_engine import calculate_item_status, compute_pantry_health, estimate_expiry_days
-from scan_service import process_scan_file
-from recipe_engine import generate_recipe_suggestions
+import uvicorn
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+# Load .env configuration (never commits real credentials)
+load_dotenv()
+
+from expiry_engine import calculate_item_status, compute_pantry_health, estimate_expiry_info
 from insights_engine import calculate_insights_summary
+from product_catalog import CATEGORIES, classify_product
+from receipt_ocr import get_ocr_status
+from recipe_engine import generate_recipe_suggestions
+from scan_service import MAX_SCAN_BYTES, process_scan_file
+
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
 
 app = FastAPI(
-    title="Haven AI Backend Engine",
-    description="Home Intelligence, Deterministic Expiry Analysis, Vision OCR, and Recipe Suggestions API",
-    version="1.0.0"
+    title="HAVEN Vision & Household Intelligence API",
+    description="Local-first receipt OCR (Tesseract), deterministic expiry classification, and household intelligence API",
+    version="1.1.0",
 )
 
-# CORS Middleware setup
+# Tightened CORS configuration — never unrestricted in production
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        "HAVEN_ALLOWED_ORIGINS",
+        "http://localhost:3000,http://127.0.0.1:3000",
+    ).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[origin.strip() for origin in os.getenv("HAVEN_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if origin.strip()],
+    allow_origins=_allowed_origins,
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Accept"],
 )
 
-class InventoryItemModel(BaseModel):
-    name: str
-    category: Optional[str] = "Other"
-    quantity: Optional[float] = 1.0
-    unit: Optional[str] = "pcs"
-    expiry_date: str
-    purchase_date: Optional[str] = None
-    storage_location: Optional[str] = "Pantry"
 
 class StatusRequestModel(BaseModel):
-    expiry_date: str
+    expiry_date: Optional[str] = None
+    expiry_source: Optional[str] = None
+
 
 class PantryHealthRequestModel(BaseModel):
     items: List[Dict[str, Any]]
+
 
 @app.get("/")
 def read_root():
     return {
         "status": "online",
-        "app": "Haven — AI-Powered Home Intelligence Engine",
-        "version": "1.0.0"
+        "app": "HAVEN — Your home, remembered.",
+        "version": "1.1.0",
+        "ocr_available": get_ocr_status().get("available", False),
     }
+
+
+@app.get("/api/health")
+def api_health():
+    ocr = get_ocr_status()
+    return {
+        "status": "online",
+        "version": "1.1.0",
+        "max_scan_bytes": MAX_SCAN_BYTES,
+        "supported_formats": ["image/jpeg", "image/png", "image/webp", "text/plain", "text/csv"],
+        "categories": CATEGORIES,
+        "ocr": ocr,
+    }
+
+
+@app.get("/api/scan/status")
+def api_scan_status():
+    return {
+        "max_scan_bytes": MAX_SCAN_BYTES,
+        "supported_formats": ["JPEG", "PNG", "WebP", "TXT", "CSV"],
+        "ocr": get_ocr_status(),
+    }
+
 
 @app.post("/api/expiry/calculate")
 def api_calculate_expiry(req: StatusRequestModel):
-    """
-    Deterministically computes days remaining and risk status.
-    """
-    return calculate_item_status(req.expiry_date)
+    """Deterministically compute calendar-day expiry status without fabricating invalid dates."""
+    return calculate_item_status(req.expiry_date, expiry_source=req.expiry_source)
+
 
 @app.post("/api/expiry/pantry-health")
 def api_pantry_health(req: PantryHealthRequestModel):
-    """
-    Computes overall household pantry health percentage.
-    """
+    """Compute overall household pantry health percentage."""
     return compute_pantry_health(req.items)
 
+
 @app.get("/api/expiry/estimate-days")
-def api_estimate_days(name: str, category: str = "Other"):
-    """
-    Suggests shelf-life in days based on item name and category.
-    """
-    days = estimate_expiry_days(name, category)
-    return {"name": name, "category": category, "estimated_days": days}
+def api_estimate_days(name: str = "", category: str = "Other", purchase_date: Optional[str] = None):
+    """Suggest editable shelf-life days and date based on product name and category."""
+    info = estimate_expiry_info(name, category, purchase_date=purchase_date)
+    return {
+        "name": name,
+        "category": category,
+        **info,
+    }
+
+
+@app.get("/api/catalog/classify")
+def api_classify_product(name: str):
+    """Deterministically suggest category and storage location with reasoning."""
+    if not name.strip():
+        raise HTTPException(status_code=400, detail="Product name is required.")
+    return {"name": name.strip(), **classify_product(name)}
+
 
 @app.post("/api/scan/extract")
 async def api_scan_extract(
     scan_type: str = Form("receipt"),
-    file: Optional[UploadFile] = File(None)
+    rotation: int = Form(0),
+    language: Optional[str] = Form(None),
+    file: Optional[UploadFile] = File(None),
 ):
-    """
-    Processes receipt or product scan image into structured JSON items.
-    Accepts multipart image/file upload for future OCR vision integration.
-    """
-    return await process_scan_file(file, scan_type)
+    """Process a grocery receipt (JPEG, PNG, WebP, TXT, CSV) locally with Tesseract OCR."""
+    result = await process_scan_file(
+        file,
+        scan_type=scan_type or "receipt",
+        rotation=rotation,
+        language=language,
+    )
+    status_code = int(result.pop("http_status", 200))
+    return JSONResponse(status_code=status_code, content=result)
+
 
 @app.post("/api/recipes/suggest")
 def api_suggest_recipes(req: PantryHealthRequestModel):
-    """
-    Generates recipes prioritizing items near expiration.
-    """
+    """Generate rule-based recipes prioritizing items near expiration."""
     recipes = generate_recipe_suggestions(req.items)
     return {"recipes": recipes}
 
+
 @app.post("/api/insights/summary")
 def api_insights_summary(req: PantryHealthRequestModel):
-    """
-    Computes food waste analytics, financial savings, and environmental metrics.
-    """
+    """Compute food waste analytics from explicitly logged events."""
     insights = calculate_insights_summary(req.items)
     return {"insights": insights}
 
+
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

@@ -126,23 +126,23 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
             <Key className="w-4 h-4 text-haven-600" />
             <span>Security & API Configuration</span>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-bold">
-            Secured
+          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-bold">
+            Local Mode
           </span>
         </div>
 
         <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
           <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/60 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
-            <span>Supabase RLS Status</span>
-            <span className="font-bold text-emerald-600">Active</span>
+            <span>Supabase Cloud Sync</span>
+            <span className="font-bold text-amber-700 dark:text-amber-400">Planned (Stage 2)</span>
           </div>
           <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/60 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
-            <span>.env Git Protection</span>
-            <span className="font-bold text-emerald-600">Verified (.gitignore)</span>
+            <span>Receipt Processing</span>
+            <span className="font-bold text-emerald-600 dark:text-emerald-400">Local OCR (No cloud upload)</span>
           </div>
           <div className="flex items-center justify-between p-2.5 rounded-xl bg-white/60 dark:bg-slate-900/60 border border-slate-100 dark:border-slate-800">
-            <span>FastAPI Python Engine</span>
-            <span className="font-bold text-haven-600">localhost:8000</span>
+            <span>FastAPI Backend</span>
+            <span className="font-bold text-haven-600 dark:text-haven-400">localhost:8000</span>
           </div>
         </div>
       </div>

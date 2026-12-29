@@ -120,7 +120,18 @@ export const api = {
       clearTimeout(timeoutId);
 
       if (res.ok) {
-        return await res.json();
+        const result = await res.json();
+        const detected_items: ExtractedScanItem[] = (result.detected_items || []).map((item: any) => ({
+          name: String(item.name || ''),
+          category: item.category || 'Other',
+          quantity: Number(item.quantity) || 1,
+          unit: item.unit || 'pcs',
+          purchaseDate: item.purchase_date || item.purchaseDate || new Date().toISOString().slice(0, 10),
+          expiryDate: item.expiry_date || item.expiryDate || '',
+          confidence: Number(item.confidence) || 0,
+          storageLocation: item.storage_location || item.storageLocation || 'Pantry'
+        })).filter((item: ExtractedScanItem) => item.name && item.expiryDate);
+        return { success: Boolean(result.success) && detected_items.length > 0, method: result.method || 'unknown', detected_items };
       }
     } catch (e) {}
 

@@ -9,9 +9,9 @@ The new experience introduces an editorial, responsive home dashboard with a dai
 ### Important capability boundaries
 
 - **Local demo, not cloud authentication:** guest mode stores inventory, shopping and waste history in your browser's localStorage. Email/password sign-in is intentionally disabled until a real authentication flow exists.
-- **Receipt text, not image OCR:** upload a `.txt` or `.csv` receipt for best-effort parsing. Photo/barcode OCR has **not** been integrated. The application no longer invents scanned groceries on upload failures.
+- **Receipt OCR:** JPEG, PNG and WebP photos are processed locally on the backend with Tesseract; text receipts also work. Review every candidate and estimated date. Barcode lookup is not implemented.
 - **Expiry predictions are estimates:** review expiration dates and food safety yourself; estimated shelf lives are not a substitute for product labels or safe-storage practices.
-- **AI is a product direction:** currently, the recipe engine is deterministic/rule-based. There are no claims of deployed computer vision or LLM inference.
+- **AI is a product direction:** currently, the recipe engine is deterministic/rule-based. Receipt OCR requires a server-side Tesseract installation; LLM inference is not implemented.
 - **Analytics are estimates:** only explicitly recorded actions count toward waste insights.
 
 ## Run locally
@@ -48,3 +48,6 @@ cd ../server && python -m unittest discover -s tests -v
 5. Browser/component tests and release CI before production deployment.
 
 Haven is a prototype, not a food-safety certification or production-grade identity system.
+
+## Receipt OCR setup
+Install Tesseract OCR with English language data (Ubuntu: `sudo apt-get install tesseract-ocr`; Windows: install Tesseract and add it to PATH). Install Python requirements again. Images are limited to 5 MB and 16 million pixels; OCR has a 15-second execution timeout. No external OCR API is used. GitHub Actions now runs the frontend build and backend regression tests on pull requests.

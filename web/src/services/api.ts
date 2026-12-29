@@ -100,12 +100,12 @@ export const api = {
 
   /**
    * Call FastAPI multipart form endpoint for Scan & OCR item extraction.
-   * If backend is offline, returns local dev simulation items for human review.
+   * Returns no invented items if extraction fails.
    */
-  async extractScanItems(scanType: string, file?: File): Promise<{ success: boolean; detected_items: ExtractedScanItem[]; method: string }> {
+  async extractScanItems(scanType: string, file?: File): Promise<{ success: boolean; detected_items: ExtractedScanItem[]; method: string; message?: string }> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000); // 4s timeout for scans
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // Allow local OCR processing
       const formData = new FormData();
       formData.append('scan_type', scanType);
       if (file) {
@@ -131,7 +131,7 @@ export const api = {
           confidence: Number(item.confidence) || 0,
           storageLocation: item.storage_location || item.storageLocation || 'Pantry'
         })).filter((item: ExtractedScanItem) => item.name && item.expiryDate);
-        return { success: Boolean(result.success) && detected_items.length > 0, method: result.method || 'unknown', detected_items };
+        return { success: Boolean(result.success) && detected_items.length > 0, method: result.method || 'unknown', detected_items, message: result.message };
       }
     } catch (e) {}
 

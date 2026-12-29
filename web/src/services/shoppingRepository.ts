@@ -91,7 +91,6 @@ export async function ensurePrimaryShoppingListId(householdId: string, userId: s
     .insert({
       household_id: householdId,
       name: 'Household Shopping List',
-      created_by: userId,
     })
     .select('id')
     .single();

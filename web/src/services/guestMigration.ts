@@ -111,8 +111,8 @@ export async function executeGuestMigration(params: {
   const { data, error } = await supabase.rpc('migrate_guest_data', {
     p_household_id: params.householdId,
     p_migration_key: params.migrationKey,
-    p_inventory_items: serializedInventory,
-    p_shopping_items: serializedShopping,
+    p_inventory: serializedInventory,
+    p_shopping: serializedShopping,
   });
 
   if (error) {
@@ -122,9 +122,9 @@ export async function executeGuestMigration(params: {
   const res = (data || {}) as Record<string, unknown>;
   return {
     alreadyMigrated: Boolean(res.already_migrated),
-    insertedInventory: Number(res.inserted_inventory) || 0,
+    insertedInventory: Number(res.inventory_count) || 0,
     skippedInventory: Number(res.skipped_inventory) || 0,
-    insertedShopping: Number(res.inserted_shopping) || 0,
+    insertedShopping: Number(res.shopping_count) || 0,
   };
 }
 

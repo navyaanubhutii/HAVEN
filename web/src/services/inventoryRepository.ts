@@ -208,7 +208,7 @@ function mapCloudRowToInventoryItem(row: CloudInventoryRow): InventoryItem {
     id: row.id,
     name: row.name,
     category: (row.category || 'Other') as Category,
-    quantity: Number(row.quantity) || 1,
+    quantity: Number(row.quantity ?? 1),
     unit: row.unit || 'pcs',
     purchaseDate: row.purchase_date || getLocalTodayISO(),
     expiryDate,
@@ -228,7 +228,7 @@ export async function fetchCloudInventory(householdId: string): Promise<Inventor
   const { data, error } = await supabase
     .from('inventory_items')
     .select(
-      'id, household_id, name, normalized_name, category, quantity, unit, purchase_date, expiry_date, storage_location, unit_price, total_price, price, currency, is_estimated_expiry, expiry_source, created_at'
+      'id, household_id, name, normalized_name, category, quantity, unit, purchase_date, expiry_date, storage_location, unit_price, total_price, currency, expiry_source, created_at'
     )
     .eq('household_id', householdId)
     .order('created_at', { ascending: false });
@@ -262,9 +262,7 @@ export async function addCloudInventoryItem(params: {
     storage_location: params.item.storageLocation,
     unit_price: params.item.unitPrice ?? null,
     total_price: params.item.price ?? null,
-    price: params.item.price ?? null,
     currency: params.item.currency ?? 'INR',
-    is_estimated_expiry: expirySource === 'estimated',
     expiry_source: expirySource,
     source_type: 'manual',
   };
@@ -273,7 +271,7 @@ export async function addCloudInventoryItem(params: {
     .from('inventory_items')
     .insert(payload)
     .select(
-      'id, household_id, name, normalized_name, category, quantity, unit, purchase_date, expiry_date, storage_location, unit_price, total_price, price, currency, is_estimated_expiry, expiry_source'
+      'id, household_id, name, normalized_name, category, quantity, unit, purchase_date, expiry_date, storage_location, unit_price, total_price, currency, expiry_source'
     )
     .single();
 
@@ -478,7 +476,7 @@ export async function fetchCloudWasteHistory(householdId: string): Promise<Waste
   if (!supabase) throw new Error('Supabase client is not configured.');
   const { data, error } = await supabase
     .from('waste_history')
-    .select('id, item_name, category, quantity, unit, price, action_type, logged_at')
+    .select('id, item_name, category, quantity, unit, price:estimated_cost_inr, action_type, logged_at')
     .eq('household_id', householdId)
     .order('logged_at', { ascending: false });
 
@@ -490,7 +488,7 @@ export async function fetchCloudWasteHistory(householdId: string): Promise<Waste
     id: row.id,
     itemName: row.item_name,
     category: row.category || 'Other',
-    quantity: Number(row.quantity) || 1,
+    quantity: Number(row.quantity ?? 1),
     unit: row.unit || 'pcs',
     price: row.price !== null && row.price !== undefined ? Number(row.price) : undefined,
     actionType: row.action_type,
@@ -511,10 +509,10 @@ export async function logCloudWasteEvent(params: {
       category: params.entry.category,
       quantity: params.entry.quantity,
       unit: params.entry.unit,
-      price: params.entry.price ?? null,
+      estimated_cost_inr: params.entry.price ?? null,
       action_type: params.entry.actionType,
     })
-    .select('id, item_name, category, quantity, unit, price, action_type, logged_at')
+    .select('id, item_name, category, quantity, unit, price:estimated_cost_inr, action_type, logged_at')
     .single();
 
   if (error || !data) {
@@ -526,7 +524,7 @@ export async function logCloudWasteEvent(params: {
     id: row.id,
     itemName: row.item_name,
     category: row.category || 'Other',
-    quantity: Number(row.quantity) || 1,
+    quantity: Number(row.quantity ?? 1),
     unit: row.unit || 'pcs',
     price: row.price !== null && row.price !== undefined ? Number(row.price) : undefined,
     actionType: row.action_type,

@@ -51,26 +51,26 @@ export async function initializeAndLoadHouseholdContext(params: {
     throw new Error(rpcError.message || 'Failed to initialize household.');
   }
 
-  const initializedHouseholdId =
-    rpcData && typeof rpcData === 'object' && 'household_id' in rpcData
-      ? String((rpcData as { household_id: unknown }).household_id)
-      : null;
+  const initializedHouseholdId = rpcData?.household?.id ?? rpcData?.household_id;
+  if (!initializedHouseholdId) throw new Error('Household setup did not return a household.');
 
   const [profileRes, membershipRes, prefsRes] = await Promise.all([
     supabase
       .from('profiles')
-      .select('id, full_name, active_household_id')
+      .select('id, display_name, household_id, language, dietary_prefs')
       .eq('id', params.userId)
       .maybeSingle(),
     supabase
       .from('household_memberships')
       .select('household_id, role, households ( id, name, owner_id, timezone, preferred_currency )')
       .eq('user_id', params.userId)
+      .eq('household_id',initializedHouseholdId)
+      .eq('status','active')
       .limit(1)
       .maybeSingle(),
     supabase
       .from('user_preferences')
-      .select('language, dietary_prefs, dark_mode')
+      .select('theme')
       .eq('user_id', params.userId)
       .maybeSingle(),
   ]);
@@ -78,8 +78,8 @@ export async function initializeAndLoadHouseholdContext(params: {
   if (profileRes.error) {
     throw new Error(profileRes.error.message || 'Failed to load profile.');
   }
-  if (membershipRes.error) {
-    throw new Error(membershipRes.error.message || 'Failed to load household membership.');
+  if (membershipRes.error || !membershipRes.data) {
+    throw new Error(membershipRes.error?.message || 'Failed to load household membership.');
   }
 
   const rawHousehold = membershipRes.data?.households as unknown as
@@ -114,8 +114,8 @@ export async function initializeAndLoadHouseholdContext(params: {
   const profile: UserProfileRecord = {
     id: params.userId,
     email: params.email,
-    fullName: profileRes.data?.full_name ?? params.fullName ?? null,
-    activeHouseholdId: profileRes.data?.active_household_id ?? householdId,
+    fullName: profileRes.data?.display_name ?? params.fullName ?? null,
+    activeHouseholdId: householdId,
   };
 
   const household: HouseholdRecord = {
@@ -124,17 +124,17 @@ export async function initializeAndLoadHouseholdContext(params: {
     ownerId: householdRow?.owner_id ?? params.userId,
     timezone: householdRow?.timezone || rpcPayload.p_timezone,
     preferredCurrency: householdRow?.preferred_currency || 'INR',
-    role: ((membershipRes.data?.role as HouseholdRole) || 'owner'),
+    role: ((membershipRes.data?.role as HouseholdRole) || 'member'),
     membersCount: membersCount && membersCount > 0 ? membersCount : 1,
   };
 
   const preferences: UserPreferencesRecord = prefsRes.data
     ? {
-        language: sanitizeLanguage(prefsRes.data.language),
-        dietaryPrefs: Array.isArray(prefsRes.data.dietary_prefs)
-          ? prefsRes.data.dietary_prefs.map(String)
+        language: sanitizeLanguage(profileRes.data?.language),
+        dietaryPrefs: Array.isArray(profileRes.data?.dietary_prefs)
+          ? profileRes.data?.dietary_prefs.map(String)
           : [],
-        darkMode: Boolean(prefsRes.data.dark_mode),
+        darkMode: prefsRes.data.theme === 'dark',
       }
     : DEFAULT_PREFERENCES;
 
@@ -147,7 +147,7 @@ export async function updateCloudProfileName(userId: string, fullName: string): 
   if (!trimmed) throw new Error('Display name cannot be empty.');
   const { error } = await supabase
     .from('profiles')
-    .update({ full_name: trimmed })
+    .update({ display_name: trimmed })
     .eq('id', userId);
   if (error) throw new Error(error.message || 'Failed to update display name.');
   return trimmed;
@@ -170,13 +170,15 @@ export async function updateCloudPreferences(
   updates: Partial<UserPreferencesRecord>
 ): Promise<void> {
   if (!supabase) throw new Error('Supabase client is not configured.');
-  const payload: Record<string, unknown> = { user_id: userId };
-  if (updates.language !== undefined) payload.language = updates.language;
-  if (updates.dietaryPrefs !== undefined) payload.dietary_prefs = updates.dietaryPrefs;
-  if (updates.darkMode !== undefined) payload.dark_mode = updates.darkMode;
-
-  const { error } = await supabase
-    .from('user_preferences')
-    .upsert(payload, { onConflict: 'user_id' });
-  if (error) throw new Error(error.message || 'Failed to save preferences.');
+  const profile: Record<string, unknown> = {};
+  if (updates.language !== undefined) profile.language = updates.language;
+  if (updates.dietaryPrefs !== undefined) profile.dietary_prefs = updates.dietaryPrefs;
+  if (Object.keys(profile).length) {
+    const {error}=await supabase.from('profiles').update(profile).eq('id',userId).select('id').single();
+    if(error) throw new Error('Unable to save profile preferences.');
+  }
+  if(updates.darkMode!==undefined){
+    const {error}=await supabase.from('user_preferences').upsert({user_id:userId,theme:updates.darkMode?'dark':'light'},{onConflict:'user_id'});
+    if(error) throw new Error('Unable to save theme.');
+  }
 }

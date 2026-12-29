@@ -14,14 +14,14 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({ onComplete }
       icon: PackageCheck,
       title: "Know what you have",
       subtitle: "One central source of truth",
-      description: "Haven automatically transforms receipt photos and barcodes into a continuous, real-time household inventory.",
+      description: "Scan a receipt, review the items and choose what to add to your pantry.",
       badge: "Stage 1 of 3"
     },
     {
       icon: Leaf,
-      title: "Use things before they waste",
-      subtitle: "Proactive expiry engine",
-      description: "Get smart recommendations and zero-waste recipes tailored to ingredients nearing their expiration dates.",
+      title: "Make the most of your groceries",
+      subtitle: "Upcoming dates",
+      description: "See upcoming dates and find recipe ideas using ingredients you already have.",
       badge: "Stage 2 of 3"
     },
     {

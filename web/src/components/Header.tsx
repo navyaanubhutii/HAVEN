@@ -22,24 +22,23 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   return (
     <header className="sticky top-0 z-30 bg-linen/90 dark:bg-charcoal/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 py-3">
-      <div className="max-w-xl mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-3 cursor-pointer" onClick={() => onNavigate('home')}>
-          <HavenLogo size={32} />
-          <div>
+      <div className="max-w-6xl mx-auto flex items-center justify-between">
+        <button aria-label="Go to dashboard" className="flex min-w-0 text-left items-center gap-2 cursor-pointer" onClick={() => onNavigate('home')}>
+          <span className="hidden sm:block"><HavenLogo size={32} /></span>
+          <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="font-bold text-lg leading-none tracking-tight text-haven-900 dark:text-haven-100">Haven</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-haven-100 dark:bg-haven-900/60 text-haven-700 dark:text-haven-300 font-medium">AI</span>
               {!isBackendOnline && (
-                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-semibold" title="FastAPI server offline — Running in Local Storage Mode">
-                  Local Mode
+                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 font-semibold" title="Receipt service unreachable">
+                  API offline
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">{householdName}</p>
+            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400 font-medium">{householdName}</p>
           </div>
-        </div>
+        </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-0 sm:gap-1.5">
           {/* HAVEN Copilot Button */}
           <button
             type="button"
@@ -76,7 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Shopping List Button */}
           <button
             onClick={() => onNavigate('shopping')}
-            title="Shopping List"
+            title="Shopping List" aria-label="Shopping list"
             className="relative p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors"
           >
             <ShoppingBag className="w-5 h-5" />
@@ -89,7 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Dark Mode Toggle */}
           <button
-            onClick={onToggleDarkMode}
+            aria-label="Dark mode" aria-pressed={darkMode} onClick={onToggleDarkMode}
             className="p-2 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-200/50 dark:hover:bg-slate-800 transition-colors"
           >
             {darkMode ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5" />}

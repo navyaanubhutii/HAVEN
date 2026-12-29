@@ -93,7 +93,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {!isBackendOnline && (
         <div className="haven-local-notice" role="status">
           <WifiOff size={17} />
-          <span>Local-first mode is active. Pantry and shopping changes remain on this device.</span>
+          <span>Receipt service unavailable. Check your connection before scanning.</span>
         </div>
       )}
 
@@ -105,7 +105,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <span>
               <Sparkles size={14} /> YOUR DAILY BRIEFING
             </span>
-            <span className="haven-hero-edition">HAVEN / 03</span>
+            <span className="haven-hero-edition">HAVEN</span>
           </div>
           <div className="haven-hero-grid">
             <div className="haven-hero-main">

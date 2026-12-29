@@ -241,3 +241,21 @@ nav.fixed { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior:auto !important; }
 }
+
+@media(min-width:960px){
+  .haven-dashboard{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:2rem;align-items:start;}
+  .haven-dashboard>*{grid-column:1/-1;min-width:0;}
+  .haven-dashboard>.haven-section:not(.haven-quick-section){grid-column:auto;}
+  .haven-dashboard>.haven-section:nth-last-of-type(3){grid-column:1;}
+  .haven-dashboard>.haven-recipe-feature{grid-column:2;align-self:stretch;}
+  .haven-dashboard .haven-stat-card{padding:18px 12px;}
+  .haven-dashboard .haven-recipe-illustration{opacity:.28;right:-120px;}
+  .haven-dashboard .haven-actions{grid-template-columns:repeat(4,minmax(0,1fr));}
+  .haven-dashboard .haven-section-heading h2{font-size:24px;}
+  .haven-dashboard .haven-section-heading{flex-wrap:wrap;}
+}
+@media(max-width:420px){
+  header.sticky {padding-inline: .6rem;}
+  header.sticky button[title], header.sticky button[aria-pressed]{padding:.4rem;}
+  .haven-dashboard .haven-section-heading{flex-wrap:wrap;}
+}

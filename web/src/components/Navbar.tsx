@@ -17,7 +17,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentScreen, onNavigate }) => 
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-charcoal/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-2">
+    <nav aria-label="Main navigation" className="fixed bottom-0 left-0 right-0 z-40 bg-white/90 dark:bg-charcoal/90 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-2">
       <div className="max-w-md mx-auto flex items-center justify-around">
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -26,9 +26,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentScreen, onNavigate }) => 
           if (item.isPrimary) {
             return (
               <button
-                key={item.id}
+                key={item.id} aria-current={isActive?'page':undefined}
                 onClick={() => onNavigate(item.id)}
-                className="relative -top-5 flex flex-col items-center group focus:outline-none"
+                className="relative -top-5 flex flex-col items-center group focus-visible:ring-2"
               >
                 <div className="w-14 h-14 rounded-full bg-haven-600 dark:bg-haven-500 text-white flex items-center justify-center shadow-lg shadow-haven-600/30 group-hover:scale-105 transition-transform">
                   <Icon className="w-7 h-7" />
@@ -42,7 +42,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentScreen, onNavigate }) => 
 
           return (
             <button
-              key={item.id}
+              key={item.id} aria-current={isActive?'page':undefined}
               onClick={() => onNavigate(item.id)}
               className={`flex flex-col items-center py-1 px-3 rounded-xl transition-all ${
                 isActive

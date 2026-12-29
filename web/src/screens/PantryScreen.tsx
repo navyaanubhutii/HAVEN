@@ -191,15 +191,15 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
             return (
               <div
                 key={item.id}
-                className="glass-panel p-4 rounded-2xl flex items-center justify-between border border-slate-200/80 dark:border-slate-800 hover:border-haven-300 transition-colors"
+                className="glass-panel p-4 rounded-2xl flex flex-wrap gap-y-3 items-center justify-between border border-slate-200/80 dark:border-slate-800 hover:border-haven-300 transition-colors"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <span className="text-base">
                     {isExpired ? '🔴' : isExpToday ? '🔴' : isUseSoon ? '🟡' : isUnknown ? '⚪' : '🟢'}
                   </span>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-sm text-slate-900 dark:text-white">{item.name}</h3>
+                      <h3 className="font-bold text-sm text-slate-900 dark:text-white break-all">{item.name}</h3>
                       {(item.expirySource === 'estimated' || (!item.expirySource && item.isEstimatedExpiry)) && (
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-medium flex items-center gap-0.5">
                           <Sparkles className="w-2.5 h-2.5 text-amber-500" />
@@ -214,7 +214,7 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-3">
                   <div className="text-right">
                     <span
                       className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold ${

@@ -325,13 +325,13 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
           )}
           <span className="truncate">
             {statusLoading
-              ? 'Checking local Tesseract OCR engine...'
+              ? 'Connecting to HAVEN Vision…'
               : ocrStatus?.available
-              ? `Local OCR ready · Tesseract ${ocrStatus.tesseractVersion || ''} (${ocrStatus.configuredLanguage})${
+              ? `Server OCR ready · Tesseract ${ocrStatus.tesseractVersion || ''} (${ocrStatus.configuredLanguage})${
                   ocrStatus.opencvAvailable ? ' · Enhanced preprocessing' : ''
                 }`
               : ocrStatus === null
-              ? 'Backend unreachable — start the FastAPI server to scan receipts.'
+              ? 'Receipt service unavailable. Reopen Scan to retry or add items manually.'
               : 'Connected · Browser OCR for photos · HAVEN parses receipt text'}
           </span>
         </div>

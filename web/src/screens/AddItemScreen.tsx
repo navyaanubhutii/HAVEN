@@ -37,7 +37,8 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
     setIsEstimated(false); // User explicitly selected this date!
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [saving,setSaving]=useState(false);
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -56,7 +57,11 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
       return;
     }
 
-    onAddItem({
+    if(saving)return;
+    setSaving(true);
+    try {
+    await onAddItem({
+      currency:'INR',
       name: name.trim(),
       category,
       quantity,
@@ -70,6 +75,8 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
     });
 
     onNavigate('pantry');
+    } catch {setErrorMsg('Could not save. Your entry is still here.');}
+    finally {setSaving(false);}
   };
 
   return (
@@ -229,7 +236,7 @@ export const AddItemScreen: React.FC<AddItemScreenProps> = ({ onNavigate, onAddI
         </div>
 
         <button
-          type="submit"
+          type="submit" disabled={saving}
           className="w-full py-3.5 rounded-2xl bg-haven-600 hover:bg-haven-700 text-white font-bold text-sm shadow-lg shadow-haven-600/20 flex items-center justify-center gap-2 transition-all active:scale-[0.98]"
         >
           <Check className="w-5 h-5" />

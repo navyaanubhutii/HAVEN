@@ -243,6 +243,7 @@ export async function fetchCloudInventory(householdId: string): Promise<Inventor
 export async function addCloudInventoryItem(params: {
   householdId: string;
   userId: string;
+  requestId?: string;
   item: Omit<InventoryItem, 'id' | 'status' | 'daysRemaining'>;
 }): Promise<InventoryItem> {
   if (!supabase) throw new Error('Supabase client is not configured.');
@@ -250,6 +251,7 @@ export async function addCloudInventoryItem(params: {
     params.item.expirySource || (params.item.isEstimatedExpiry ? 'estimated' : params.item.expiryDate ? 'user_entered' : 'unknown');
 
   const payload = {
+    ...(params.requestId ? {id:params.requestId}:{}),
     household_id: params.householdId,
     created_by: params.userId,
     name: params.item.name.trim(),

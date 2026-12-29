@@ -22,7 +22,7 @@ export function HouseholdTools({inventory,list,cloud,reload,busy}:{inventory:Inv
   }
   return <section className="rounded-2xl bg-emerald-950 text-white p-4 space-y-3 text-sm mb-5">
     <h2 className="font-serif text-xl">Household check-in</h2>
-    {!online && <p role="status">{cloud?'Offline. Cloud changes require a connection.':'Offline. Guest changes stay on this device.'}</p>}
+    {!online && <p role="status">{cloud?'Offline. Pantry additions, shopping additions and checkmarks can wait in this tab. Other cloud actions require a connection.':'Offline. Guest changes stay on this device.'}</p>}
     {cloud && <button disabled={!online||busy} className="underline" onClick={reload}>Refresh shared household data</button>}
     <details>
       <summary className="cursor-pointer">{reminders.length} expiry reminders · {days===0?'today':'next '+days+' days'}</summary>

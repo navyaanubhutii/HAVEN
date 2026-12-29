@@ -1,3 +1,4 @@
+import {LocalAssistant} from "../components/LocalAssistant";
 import React, { useState } from 'react';
 import {
   CheckCircle2,
@@ -77,6 +78,7 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
         </p>
       </div>
 
+      <LocalAssistant messages={messages}/>
       {/* Quick Prompts */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {SUGGESTED_QUESTIONS.map((q) => (

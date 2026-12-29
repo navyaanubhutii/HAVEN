@@ -1,3 +1,5 @@
+import {PendingChanges} from './components/PendingChanges';
+import {pendingKey,queueChange,readPending} from './services/pending';
 import {HouseholdTools} from "./components/HouseholdTools";
 import { householdAnswer } from './services/householdAnswers';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -363,6 +365,10 @@ function HavenShell() {
   // Inventory Action Handlers
   const handleAddItem = async (newItemData: Omit<InventoryItem, 'id' | 'status' | 'daysRemaining'>) => {
     if (status === 'authenticated' && household && user) {
+      if(!navigator.onLine && user){
+        queueChange(pendingKey(user.userId,household.id),{id:crypto.randomUUID(),kind:'pantry',item:newItemData});
+        return;
+      }
       const saved = await addCloudInventoryItem({
         householdId: household.id,
         userId: user.userId,
@@ -557,6 +563,10 @@ function HavenShell() {
 
   const handleAddShoppingItem = async (itemData: Omit<ShoppingItem, 'id' | 'isCompleted'>) => {
     if (status === 'authenticated' && household && user) {
+      if(!navigator.onLine && user){
+        queueChange(pendingKey(user.userId,household.id),{id:crypto.randomUUID(),kind:'shop',item:itemData});
+        return;
+      }
       const saved = await addCloudShoppingItem({
         householdId: household.id,
         userId: user.userId,
@@ -580,6 +590,10 @@ function HavenShell() {
     const nextCompleted = !target.isCompleted;
 
     if (status === 'authenticated' && household) {
+      if(!navigator.onLine && user){
+        queueChange(pendingKey(user.userId,household.id),{id:crypto.randomUUID(),kind:'toggle',item:target,completed:nextCompleted});
+        return;
+      }
       await toggleCloudShoppingItem(household.id, id, nextCompleted);
     }
 
@@ -980,6 +994,11 @@ function HavenShell() {
             }}
             onNavigate={setCurrentScreen}
             onLogout={async () => {
+              if(user&&household){
+                const key=pendingKey(user.userId,household.id);
+                if(readPending(key).length && !confirm('Discard pending changes for this household and sign out?'))return;
+                sessionStorage.removeItem(key);
+              }
               await signOut();
               setCurrentScreen('auth');
             }}
@@ -1005,6 +1024,7 @@ function HavenShell() {
         />
       )}
 
+      {status==='authenticated' && user && household && <PendingChanges key={user.userId+household.id} user={user.userId} home={household.id} refresh={()=>loadAuthenticatedWorkspace(user.userId,household.id)}/>}
       {cloudError && !hideHeaderAndNav && (
         <div
           role="alert"

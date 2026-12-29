@@ -120,6 +120,7 @@ export async function fetchCloudShoppingList(householdId: string): Promise<Shopp
 export async function addCloudShoppingItem(params: {
   householdId: string;
   userId: string;
+  requestId?: string;
   item: Omit<ShoppingItem, 'id' | 'isCompleted'>;
 }): Promise<ShoppingItem> {
   if (!supabase) throw new Error('Supabase client is not configured.');
@@ -128,6 +129,7 @@ export async function addCloudShoppingItem(params: {
   const { data, error } = await supabase
     .from('shopping_list_items')
     .insert({
+    ...(params.requestId ? {id:params.requestId}:{}),
       shopping_list_id: listId,
       household_id: params.householdId,
       created_by: params.userId,

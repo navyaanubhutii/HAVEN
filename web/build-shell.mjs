@@ -17,4 +17,15 @@ self.addEventListener('fetch',e=>{
     e.respondWith(caches.open(version).then(async c=>(await c.match(req))||fetch(req)));
   }
 });
+
+self.addEventListener('push',event=>{
+  event.waitUntil(self.registration.showNotification('HAVEN · Pantry check',{
+    body:'Some dates are coming up. Open your pantry to review them.',
+    tag:'haven-expiry',icon:'/favicon.svg'
+  }));
+});
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  event.waitUntil(self.clients.openWindow('/'));
+});
 `);

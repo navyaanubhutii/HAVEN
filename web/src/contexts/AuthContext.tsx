@@ -1,3 +1,4 @@
+import {disableExpiryPush} from "../components/ExpiryPush";
 import React, { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { isSupabaseConfigured, supabase, supabaseConfigReason } from '../lib/supabase';
@@ -290,6 +291,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsBusy(true);
     explicitSignOutRef.current = true;
     try {
+      await disableExpiryPush().catch(()=>{});
       await signOutSession();
       clearAuthenticatedContext();
       localStorage.removeItem(GUEST_SESSION_KEY);

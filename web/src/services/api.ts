@@ -11,7 +11,9 @@ import {
 } from '../types';
 import { addDaysToISO, computeDaysAndStatus, getLocalTodayISO } from './store';
 
-const API_BASE_URL = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
+const API_BASE_URL = (window.location.hostname === 'haven-chi-lac.vercel.app'
+  ? 'https://haven-backend-2vol.onrender.com'
+  : (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000').trim().replace(/\/+$/, '');
 
 export interface ApiStatusResponse {
   isOnline: boolean;
@@ -74,7 +76,7 @@ export const api = {
   async healthCheck(): Promise<ApiStatusResponse> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 2500);
+      const timeoutId = setTimeout(() => controller.abort(), 60000);
       const res = await fetch(`${API_BASE_URL}/`, { method: 'GET', signal: controller.signal });
       clearTimeout(timeoutId);
       if (!res.ok) return { isOnline: false };
@@ -93,7 +95,7 @@ export const api = {
   async getScanStatus(): Promise<OCRStatusInfo | null> {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+      const timeoutId = setTimeout(() => controller.abort(), 60000);
       const res = await fetch(`${API_BASE_URL}/api/scan/status`, { method: 'GET', signal: controller.signal });
       clearTimeout(timeoutId);
       if (!res.ok) return null;
@@ -190,7 +192,7 @@ export const api = {
     options?: { rotation?: number; signal?: AbortSignal }
   ): Promise<ScanExtractionResult> {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 35000);
+    const timeoutId = setTimeout(() => controller.abort(), 90000);
 
     const onExternalAbort = () => controller.abort();
     if (options?.signal) {

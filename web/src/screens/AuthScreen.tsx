@@ -14,7 +14,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin }) => {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onLogin(false);
+    // Cloud authentication is not configured. The user must explicitly choose local demo mode.
   };
 
   return (
@@ -25,7 +25,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin }) => {
           {isSignUp ? 'Create your Haven' : 'Welcome back'}
         </h2>
         <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-          {isSignUp ? 'Set up your home inventory memory layer' : 'Sign in to access your household inventory'}
+          {isSignUp ? 'Set up your home inventory memory layer' : 'Explore your household dashboard in local demo mode'}
         </p>
       </div>
 
@@ -83,14 +83,15 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin }) => {
           </div>
 
           <button
-            type="submit"
-            className="w-full py-3.5 rounded-xl bg-haven-600 hover:bg-haven-700 text-white font-semibold text-sm shadow-md shadow-haven-600/20 transition-all flex items-center justify-center gap-2"
+            type="submit" disabled
+            className="w-full py-3.5 rounded-xl opacity-60 cursor-not-allowed bg-haven-600 hover:bg-haven-700 text-white font-semibold text-sm shadow-md shadow-haven-600/20 transition-all flex items-center justify-center gap-2"
           >
-            <span>{isSignUp ? 'Create Account' : 'Sign In'}</span>
+            <span>{isSignUp ? 'Account Setup Unavailable' : 'Sign In Unavailable'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
 
+        <p className="mt-3 text-xs text-amber-700 dark:text-amber-300" role="status">Cloud login is not configured. Use local demo mode; your changes stay in this browser and are not synced across devices.</p>
         <div className="relative my-6 text-center">
           <hr className="border-slate-200 dark:border-slate-800" />
           <span className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-linen dark:bg-charcoal px-3 text-xs text-slate-400 font-medium">
@@ -119,7 +120,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin }) => {
 
       <div className="flex items-center justify-center gap-2 mt-6 text-xs text-slate-400">
         <ShieldCheck className="w-4 h-4 text-haven-600" />
-        <span>Supabase Row-Level Security Enabled</span>
+        <span>Local demo · no cloud authentication</span>
       </div>
     </div>
   );

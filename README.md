@@ -48,7 +48,40 @@ Stage 2 adds genuine Supabase authentication, household-scoped PostgreSQL persis
 3. Apply the SQL migrations in order via Supabase SQL Editor or `supabase db push`:
    - `supabase/migrations/20261229_001_stage2_identity_households_rls.sql`
    - `supabase/migrations/20261229_002_stage2_transactional_rpcs.sql`
-4. Copy `.env.example` to `.env` (or `web/.env.local` + `server/.env`) and set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`), and `SUPABASE_URL`. Never put `SUPABASE_SERVICE_ROLE_KEY` in any `VITE_*` variable.
+   - `supabase/migrations/20261229_003_stage3_intelligence_and_planning.sql`
+4. Copy `.env.example` to `.env` (or `web/.env.local` + `server/.env`) and set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`), and `SUPABASE_URL`. Never put `SUPABASE_SERVICE_ROLE_KEY` or `OPENAI_API_KEY` in any `VITE_*` variable.
+
+---
+
+## Stage 3 — Household Intelligence & AI Ecosystem
+
+Stage 3 transforms HAVEN into an intelligent household operating system grounded in real pantry, meal-plan, consumption, and waste data.
+
+### Deterministic vs Optional AI Features
+
+| Feature | Engine | External AI Required? |
+| --- | --- | --- |
+| **Kitchen Intelligence** (`server/recipe_engine.py`, `web/src/services/intelligenceEngine.ts`) | Deterministic ranking (excludes expired stock & declared allergies, scales servings) | **No** |
+| **Weekly Meal Planner** (`server/meal_planner.py`, `MealPlannerScreen.tsx`) | Deterministic Monday–Sunday planner, ingredient overlap & pantry-checked shopping diff | **No** |
+| **Predictive Grocery Intelligence** (`server/prediction_engine.py`, `InsightsScreen.tsx`) | Statistical consumption rate, run-out estimates, overbuying & waste alerts with data sufficiency labels | **No** |
+| **HAVEN Copilot** (`server/copilot_engine.py`, `CopilotScreen.tsx`) | 8 grounded household tools + deterministic intent router with claim-type badges | **Optional** (`OPENAI_API_KEY` in backend `.env`; falls back deterministically when unconfigured) |
+
+### Phase 3 Architecture
+
+```text
+React Frontend (web/src/)
+  ├── Kitchen Intelligence (RecipesScreen.tsx) + Meal Planner (MealPlannerScreen.tsx)
+  ├── Predictive Insights (InsightsScreen.tsx) + Grounded Copilot (CopilotScreen.tsx)
+  ├── Deterministic Engine (services/intelligenceEngine.ts)
+  └── Guest / Cloud Repositories (mealPlanRepository.ts, copilotRepository.ts)
+          │                                       │
+          ▼ (Supabase RLS)                        ▼ (Bearer JWT)
+Supabase PostgreSQL                        FastAPI Backend (server/)
+  ├── meal_plans, meal_plan_items            ├── /api/kitchen/recommend
+  ├── consumption_events                     ├── /api/meals/shopping-diff
+  └── copilot_conversations, messages        ├── /api/intelligence/predictions
+                                             └── /api/copilot/ask (optional OPENAI_API_KEY)
+```
 
 ---
 

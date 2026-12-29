@@ -1,4 +1,5 @@
 """Safe, transparent scan extraction: no invented grocery matches."""
+import asyncio
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional
 from expiry_engine import estimate_expiry_days
@@ -35,17 +36,29 @@ def extract_items_from_receipt_text(raw_text: str) -> List[Dict[str, Any]]:
 async def process_scan_file(file: Optional[Any], scan_type: str) -> Dict[str, Any]:
     if file is None:
         return {"success": False, "scan_type": scan_type, "detected_items": [],
-                "method": "not_processed", "message": "Upload a text receipt. Photos need a configured OCR provider."}
+                "method": "not_processed", "message": "Upload a receipt photo or text file."}
     content = await file.read(MAX_SCAN_BYTES + 1)
     if len(content) > MAX_SCAN_BYTES:
         return {"success": False, "scan_type": scan_type, "detected_items": [],
                 "method": "rejected", "message": "File exceeds the 5 MB limit."}
-    if file.content_type not in ALLOWED_TEXT_TYPES and not (file.filename or "").lower().endswith((".txt", ".csv")):
-        return {"success": False, "scan_type": scan_type, "detected_items": [],
-                "method": "ocr_unavailable",
-                "message": "Photo and barcode OCR is not connected yet. Paste receipt text into a .txt file, or add groceries manually."}
-    text = content.decode("utf-8", errors="replace")
+    mime = file.content_type or ""
+    method = "receipt_text_parser"
+    if mime in {"image/jpeg", "image/png", "image/webp"}:
+        try:
+            from receipt_ocr import read_receipt_image
+            text = await asyncio.to_thread(read_receipt_image, content)
+            method = "local_tesseract_ocr"
+        except Exception:
+            return {"success": False, "scan_type": scan_type, "detected_items": [],
+                    "method": "ocr_failed", "message": "Could not read this image. Check image quality and server OCR installation."}
+    elif mime in ALLOWED_TEXT_TYPES or (file.filename or "").lower().endswith((".txt", ".csv")):
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            return {"success": False, "scan_type": scan_type, "detected_items": [], "method": "rejected", "message": "Invalid UTF-8 receipt."}
+    else:
+        return {"success": False, "scan_type": scan_type, "detected_items": [], "method": "rejected", "message": "Unsupported file type."}
     detected = extract_items_from_receipt_text(text)
     return {"success": bool(detected), "scan_type": scan_type, "detected_items": detected,
-            "method": "receipt_text_parser",
+            "method": method,
             "message": "Review all products and estimated dates before saving." if detected else "No product lines recognized."}

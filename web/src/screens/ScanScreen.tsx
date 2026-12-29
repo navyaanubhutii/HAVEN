@@ -239,8 +239,19 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
     if (controller.signal.aborted) return;
     setActiveStageIdx(isImageFile ? 2 : 3);
 
-    const result = await api.extractScanItems('receipt', selectedFile, {
-      rotation: isImageFile ? rotation : 0,
+    let upload = selectedFile;
+    if (isImageFile && !ocrStatus?.available) {
+      try {
+        const { readPhoto } = await import('../services/browserOCR');
+        upload = await readPhoto(selectedFile, rotation, controller.signal);
+        setActiveStageIdx(3);
+      } catch {
+        if (!controller.signal.aborted) setScanError('Could not read this photo in your browser. Try a smaller, clearer photo or upload receipt text.');
+        return;
+      }
+    }
+    const result = await api.extractScanItems('receipt', upload, {
+      rotation: upload === selectedFile && isImageFile ? rotation : 0,
       signal: controller.signal,
     });
 
@@ -321,12 +332,12 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
                 }`
               : ocrStatus === null
               ? 'Backend unreachable — start the FastAPI server to scan receipts.'
-              : ocrStatus.message || 'Image OCR is unavailable on the server. Text/CSV receipts still work when backend is online.'}
+              : 'Connected · Browser OCR for photos · HAVEN parses receipt text'}
           </span>
         </div>
         <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-haven-700 dark:text-haven-300 shrink-0">
           <Lock className="w-3 h-3" />
-          On-device processing
+          Receipt processing
         </span>
       </div>
 
@@ -433,7 +444,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
               <div className="text-xs leading-relaxed">
                 <p className="font-bold text-haven-900 dark:text-linen">Private by design</p>
                 <p className="text-slate-600 dark:text-slate-400 mt-0.5">
-                  Receipts are read locally with Tesseract and discarded immediately. No images are sent to third-party AI services or stored on disk.
+                  Browser OCR sends extracted text to HAVEN. When server OCR is available, photos are processed on the HAVEN backend.
                 </p>
               </div>
             </div>
@@ -558,7 +569,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
                   Reading your receipt
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Running locally with no cloud upload. Large photos may take a few seconds.
+                  Reading your receipt and preparing the review. Large photos may take a minute.
                 </p>
               </div>
 

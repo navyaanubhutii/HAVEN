@@ -54,7 +54,7 @@ export async function initializeAndLoadHouseholdContext(params: {
   const initializedHouseholdId = rpcData?.household?.id ?? rpcData?.household_id;
   if (!initializedHouseholdId) throw new Error('Household setup did not return a household.');
 
-  const [profileRes, membershipRes, prefsRes] = await Promise.all([
+  const [profileRes, memberships, prefsRes] = await Promise.all([
     supabase
       .from('profiles')
       .select('id, display_name, household_id, language, dietary_prefs')
@@ -64,10 +64,7 @@ export async function initializeAndLoadHouseholdContext(params: {
       .from('household_memberships')
       .select('household_id, role, households ( id, name, owner_id, timezone, preferred_currency )')
       .eq('user_id', params.userId)
-      .eq('household_id',initializedHouseholdId)
-      .eq('status','active')
-      .limit(1)
-      .maybeSingle(),
+      .eq('status','active'),
     supabase
       .from('user_preferences')
       .select('theme')
@@ -75,6 +72,12 @@ export async function initializeAndLoadHouseholdContext(params: {
       .maybeSingle(),
   ]);
 
+  const preferred = sessionStorage.getItem('haven.home.'+params.userId);
+  const membershipRes = {
+    error:memberships.error,
+    data:memberships.data?.find(m=>m.household_id===preferred) ??
+      memberships.data?.find(m=>m.household_id===initializedHouseholdId)
+  };
   if (profileRes.error) {
     throw new Error(profileRes.error.message || 'Failed to load profile.');
   }
@@ -109,7 +112,7 @@ export async function initializeAndLoadHouseholdContext(params: {
   const { count: membersCount } = await supabase
     .from('household_memberships')
     .select('id', { count: 'exact', head: true })
-    .eq('household_id', householdId);
+    .eq('household_id', householdId).eq('status','active');
 
   const profile: UserProfileRecord = {
     id: params.userId,

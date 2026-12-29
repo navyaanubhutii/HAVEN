@@ -9,7 +9,7 @@ Serve the built output with `python -m http.server 4567 -d dist`. In a separate 
 - The production frontend calls https://haven-backend-2vol.onrender.com. Keep the exact Vercel production origin in the API allowlist. Check the scanner after either host changes.
 - Browser OCR loads an English model from the same origin on demand when native Tesseract is unavailable. Only extracted text is submitted in this fallback. Native mode sends photos to FastAPI. Review results before saving. Scanning requires connectivity.
 - Only the public shell and static assets are precached. Guest records use browser storage. Authenticated edits require connectivity. No automatic replay of failed cloud writes is implemented.
-- Open shopping list sharing exports a snapshot. Household refresh reads existing authorized memberships. Neither action creates an invitation. Reminders appear in the app.
+- Open shopping list sharing exports a snapshot. Household refresh reads existing authorized memberships. Owners can separately invite verified HAVEN users from Me. Apply migration 004 before enabling this feature. Reminders appear in the app.
 - Price estimates exclude missing prices, different units and currencies other than INR. Waste comparisons count events and depend on how consistently actions are logged.
-- Before enabling invitations or shared offline edits, validate the existing three migrations, membership policies, sign-in, account switching and cloud writes in a dedicated test project.
+- Before enabling shared offline edits, validate the existing three migrations, membership policies, sign-in, account switching and cloud writes in a dedicated test project.
 - To roll back, promote the last verified Vercel build and check that the service worker updates after closing existing tabs. No database changes are required for these frontend releases.

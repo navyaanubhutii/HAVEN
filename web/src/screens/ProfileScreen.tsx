@@ -1,3 +1,4 @@
+import {Membership} from '../components/Membership';
 import React, { useEffect, useState } from 'react';
 import { HouseholdProfile, ScreenType } from '../types';
 import {
@@ -130,6 +131,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       </div>
 
       {/* Account & Household Card */}
+      {isAuthenticated && user && household && <Membership key={user.userId+household.id} home={household.id} user={user.userId} owner={household.role==='owner'}/>}
       <div className="glass-panel p-5 rounded-3xl border border-slate-200/80 dark:border-slate-800 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">

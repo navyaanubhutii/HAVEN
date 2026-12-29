@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { ShoppingItem, ScreenType } from '../types';
+import { ShoppingItem, ScreenType, InventoryItem } from '../types';
 import { Sparkles, Plus, Check, Download, ShoppingBag, ArrowRight } from 'lucide-react';
 import { exportShoppingPDF } from '../services/pdf';
 
 interface ShoppingListScreenProps {
+  inventory?: InventoryItem[];
   items: ShoppingItem[];
   onNavigate: (screen: ScreenType) => void;
   onAddItem: (item: Omit<ShoppingItem, 'id' | 'isCompleted'>) => void;
@@ -12,7 +13,7 @@ interface ShoppingListScreenProps {
 }
 
 export const ShoppingListScreen: React.FC<ShoppingListScreenProps> = ({
-  items,
+  items, inventory = [],
   onNavigate,
   onAddItem,
   onToggleComplete,
@@ -21,22 +22,40 @@ export const ShoppingListScreen: React.FC<ShoppingListScreenProps> = ({
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('General');
 
+  const [quantity,setQuantity] = useState('1');
+  const [unit,setUnit] = useState('pcs');
+  const [budget,setBudget] = useState('');
+  const [saving,setSaving] = useState(false);
+  const [error,setError] = useState('');
+  const normalize = (v:string)=>v.trim().toLowerCase().replace(/\s+/g,' ');
+  const matches = inventory.filter(i=>i.quantity>0 && normalize(i.name)===normalize(newItemName));
+  const duplicate = items.some(i=>!i.isCompleted && normalize(i.name)===normalize(newItemName));
+  const pending = items.filter(i=>!i.isCompleted);
+  const costs = pending.map(i=>{
+    const batch = inventory.filter(b=>normalize(i.name)===normalize(b.name)&&b.unit===i.unit&&b.currency==='INR'&&b.quantity>0&&(b.unitPrice!=null||b.price!=null)).sort((a,b)=>b.purchaseDate.localeCompare(a.purchaseDate))[0];
+    return batch ? Math.round(100*i.quantity*(batch.unitPrice??batch.price!/batch.quantity)) : null;
+  }).filter((v):v is number=>v!=null&&Number.isFinite(v));
+  const total = costs.reduce((a,b)=>a+b,0)/100;
   const manualItems = items.filter((i) => !i.isAiSuggested);
   const aiSuggestedItems = items.filter((i) => i.isAiSuggested);
 
-  const handleAddSubmit = (e: React.FormEvent) => {
+  const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newItemName.trim()) return;
 
-    onAddItem({
+    if(saving || !(Number(quantity)>0) || !Number.isFinite(Number(quantity))) return;
+    if((matches.length||duplicate)&&!window.confirm('Already in your pantry or shopping list. Add a separate entry?')) return;
+    setSaving(true);setError('');
+    try {
+    await onAddItem({
       name: newItemName.trim(),
       category: newItemCategory,
-      quantity: 1,
-      unit: 'pcs',
+      quantity: Number(quantity), unit,
       isAiSuggested: false
     });
 
-    setNewItemName('');
+    setNewItemName('');setQuantity('1');
+    } catch {setError('Could not save. Your entry is still here.');} finally {setSaving(false);}
   };
 
   return (
@@ -45,7 +64,7 @@ export const ShoppingListScreen: React.FC<ShoppingListScreenProps> = ({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <span>🛒 Shopping List</span>
+            <span>Shopping list</span>
           </h1>
           <p className="text-xs text-slate-500">Smart restock suggestions & household list</p>
         </div>
@@ -59,17 +78,32 @@ export const ShoppingListScreen: React.FC<ShoppingListScreenProps> = ({
         </button>
       </div>
 
-      {/* Add Item Quick Form */}
+      <section className="bg-emerald-950 text-white rounded-2xl p-5 space-y-2">
+        <h2 className="font-serif text-xl">Shopping budget</h2>
+        <p>{pending.length} remaining · {costs.length ? '₹'+total.toFixed(2)+' estimated subtotal' : 'No matching INR prices yet'}</p>
+        <p className="text-xs">Based on the latest matching pantry price and unit. {pending.length-costs.length} unpriced items excluded.</p>
+        <label className="block text-xs">Trip budget (₹, this visit)
+          <input className="block mt-1 p-2 text-slate-900 rounded-lg w-full" type="number" min="0" step="0.01" value={budget} onChange={e=>setBudget(e.target.value)} />
+        </label>
+        {budget && +budget>=0 && costs.length>0 && <p aria-live="polite">₹{Math.abs(total-Number(budget)).toFixed(2)} {total>Number(budget)?'over budget':'left before unpriced items'}</p>}
+      </section>
+      <div className="flex gap-2">
+        <input className="w-1/2 p-2 rounded-lg dark:bg-slate-800" aria-label="Quantity" type="number" step="any" min="0" value={quantity} onChange={e=>setQuantity(e.target.value)}/>
+        <select className="w-1/2 p-2 rounded-lg dark:bg-slate-800" aria-label="Unit" value={unit} onChange={e=>setUnit(e.target.value)}>{['pcs','pack','kg','g','L','ml'].map(u=><option key={u}>{u}</option>)}</select>
+      </div>
+      {duplicate && <p role="status">Already on your list.</p>}
+      {matches.map(i=><p key={i.id}>In {i.storageLocation} · {i.quantity} {i.unit} · {i.expiryDate||'Date unknown'}</p>)}
+      {error && <p role="alert">{error}</p>}
       <form onSubmit={handleAddSubmit} className="flex gap-2">
         <input
           type="text"
           value={newItemName}
           onChange={(e) => setNewItemName(e.target.value)}
           placeholder="Add milk, eggs, olive oil..."
-          className="flex-1 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-haven-600 text-sm"
+          className="min-w-0 flex-1 px-4 py-3 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:outline-none focus:ring-2 focus:ring-haven-600 text-sm"
         />
         <button
-          type="submit"
+          type="submit" disabled={saving||!(Number(quantity)>0)}
           className="px-4 py-3 rounded-2xl bg-haven-600 hover:bg-haven-700 text-white font-bold text-sm shadow-sm flex items-center justify-center gap-1"
         >
           <Plus className="w-4 h-4" />

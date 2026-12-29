@@ -945,6 +945,7 @@ function HavenShell() {
       case 'shopping':
         return (
           <ShoppingListScreen
+            inventory={inventory}
             items={shoppingList}
             onNavigate={setCurrentScreen}
             onAddItem={handleAddShoppingItem}

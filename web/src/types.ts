@@ -218,6 +218,55 @@ export interface HouseholdProfile {
   membersCount: number;
 }
 
+export type AuthStatus =
+  | 'initializing'
+  | 'unauthenticated'
+  | 'guest'
+  | 'authenticated'
+  | 'awaiting_verification'
+  | 'password_recovery'
+  | 'error';
+
+export type HouseholdRole = 'owner' | 'admin' | 'member';
+
+export interface UserProfileRecord {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  activeHouseholdId: string | null;
+}
+
+export interface HouseholdRecord {
+  id: string;
+  name: string;
+  ownerId: string | null;
+  timezone: string;
+  preferredCurrency: string;
+  role: HouseholdRole;
+  membersCount: number;
+}
+
+export interface UserPreferencesRecord {
+  language: 'en' | 'hi' | 'kn' | 'ta' | 'te';
+  dietaryPrefs: string[];
+  darkMode: boolean;
+}
+
+export interface AuthSessionSummary {
+  userId: string;
+  email: string | null;
+  emailVerified: boolean;
+  fullName: string | null;
+}
+
+export interface GuestDataSummary {
+  inventoryCount: number;
+  shoppingCount: number;
+  wasteCount: number;
+  hasMeaningfulData: boolean;
+  duplicateNamesCount: number;
+}
+
 export type ScreenType =
   | 'splash'
   | 'onboarding'

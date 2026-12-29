@@ -1,3 +1,4 @@
+import {HouseholdTools} from "./components/HouseholdTools";
 import { householdAnswer } from './services/householdAnswers';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -1046,6 +1047,7 @@ function HavenShell() {
               : 'max-w-xl'
         }`}
       >
+        {(currentScreen==="shopping"||currentScreen==="profile") && <HouseholdTools key={user?.userId||"guest"} inventory={inventory} list={shoppingList} cloud={status==="authenticated"} busy={cloudLoading} reload={()=>{if(user&&household)void loadAuthenticatedWorkspace(user.userId,household.id);}}/>}
         {renderScreen()}
       </main>
 

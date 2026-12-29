@@ -229,3 +229,15 @@ body { background:var(--haven-cream); }
 .hv-step-pill {
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
+
+/* Keep the final action reachable above fixed navigation on small screens. */
+html { scroll-padding-block: 5rem 7rem; }
+.haven-dashboard { padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+nav.fixed { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
+:where(button,a,input,select,textarea,summary):focus-visible {
+  outline: 3px solid #ba681c;
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior:auto !important; }
+}

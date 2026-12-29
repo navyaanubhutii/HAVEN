@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 330" role="img" aria-labelledby="title desc">
+<title id="title">HAVEN · Your home, remembered.</title>
+<desc id="desc">A scanner reads milk and spinach from a grocery receipt while a ginger cat peers over a shopping bag.</desc>
+<style>
+text{font-family:Arial,sans-serif;fill:#fff7e6}.tiny{font-size:16px;letter-spacing:3px;font-weight:700;fill:#d2f18e}
+@keyframes scan{0%,100%{transform:translateY(0)}47%,58%{transform:translateY(99px)}}
+@keyframes peek{0%,100%{transform:translateY(19px)}30%,76%{transform:translateY(-6px)}}
+@keyframes blink{0%,41%,45%,100%{transform:scaleY(1)}43%{transform:scaleY(.1)}}
+@keyframes tick{0%,20%{stroke-dashoffset:40}50%,90%{stroke-dashoffset:0}100%{stroke-dashoffset:40}}
+@media(prefers-reduced-motion:no-preference){.beam{animation:scan 5s ease-in-out infinite}.cat{animation:peek 5s ease-in-out infinite}.eyes{transform-origin:879px 146px;animation:blink 5s infinite}.tick{animation:tick 5s infinite}}
+</style>
+<rect width="1080" height="330" rx="28" fill="#103d32"/>
+<g fill="none" stroke="#d2f18e" opacity=".17"><circle cx="836" cy="192" r="235"/><circle cx="836" cy="192" r="209"/><circle cx="836" cy="192" r="183"/></g>
+<text x="56" y="62" class="tiny">HOUSEHOLD INVENTORY</text>
+<text x="49" y="166" style="font: bold 109px Georgia,serif;letter-spacing:-4px">HAVEN</text>
+<text x="55" y="216" style="font:italic 32px Georgia,serif">Your home, remembered.</text>
+<text x="57" y="279" class="tiny">SCAN   /   PLAN   /   SHOP</text>
+<ellipse cx="806" cy="278" rx="213" ry="13" fill="#071e1a" opacity=".18"/>
+<g transform="rotate(-8 698 165)"><path d="M607 52h177v215l-15 -9 -15 9 -15 -9 -15 9 -15 -9 -15 9 -15 -9 -15 9 -15 -9 -15 9 -15 -9 -12 9Z" fill="#fffbee"/>
+<path d="M628 86h76m-76 22h130m-130 89h130" stroke="#a29d87" stroke-width="3" stroke-dasharray="6 3"/>
+<g style="font:17px monospace"><text x="626" y="140" style="fill:#214b3d">Spinach  40</text><text x="626" y="174" style="fill:#214b3d">Milk     60</text></g>
+<path d="M628 223h108" stroke="#234d3c" stroke-width="17" stroke-dasharray="2 3 4 1 3 2 1 1"/>
+<g class="beam"><rect x="594" y="96" width="202" height="14" fill="#33e5ac" opacity=".28"/><path d="M594 103h202" stroke="#17b582" stroke-width="4"/></g></g>
+<path d="M818 186q-3 -110 59 -103t67 103" stroke="#d49652" stroke-width="13" fill="none"/>
+<g class="cat"><path d="M815 193 Q790 165 807 126 L808 72 850 103 Q875 95 902 103 L946 72 945 130 Q964 181 937 202Z" fill="#ffa969"/>
+<path d="M817 110l-1 -22 20 17m84 0 18 -17 -1 23" fill="#dd705a"/>
+<path d="M860 103l6 16m10 -18 2 17m14 -15 -4 15" stroke="#d77b46" stroke-linecap="round" stroke-width="6"/>
+<g class="eyes" fill="#402b32"><circle cx="849" cy="146" r="6"/><circle cx="909" cy="146" r="6"/></g>
+<path d="M873 157l6 5 6 -5Z" fill="#583335"/><path d="M879 162q-7 11 -14 2m14 -2q7 11 14 2M832 157l-39 -6m39 13 -37 5m131 -12 39 -6m-39 13 37 5" fill="none" stroke="#583335" stroke-width="2.5"/></g>
+<path d="M757 180h236l-17 98H774Z" fill="#eab975"/><path d="M757 180h236" stroke="#f8dba4" stroke-width="12"/>
+<g fill="#ffbd85"><rect x="817" y="170" width="32" height="27" rx="13"/><rect x="906" y="170" width="32" height="27" rx="13"/></g>
+<circle cx="877" cy="231" r="27" fill="#235444"/><path class="tick" d="M864 231l9 9 17 -19" stroke-dasharray="40" stroke-linecap="round" stroke-linejoin="round" fill="none" stroke="#e3f7ac" stroke-width="5"/>
+</svg>

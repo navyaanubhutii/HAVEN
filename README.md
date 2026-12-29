@@ -1,200 +1,139 @@
-# HAVEN — Your home, remembered.
+[![HAVEN — Your home, remembered. A receipt scanner reads a grocery list as a cat peeks out of a shopping bag.](assets/haven.svg)](https://haven-chi-lac.vercel.app/)
 
-A local-first household operating system prototype for tracking kitchen inventory, expiration timelines, meal ideas, and grocery receipts.
+<p align="center">
+  <a href="https://haven-chi-lac.vercel.app/"><strong>Open HAVEN</strong></a>　·　
+  <a href="#a-two-minute-tour">Try it as a guest</a>　·　
+  <a href="#run-locally">Run locally</a>　·　
+  <a href="web/RELEASE.md">Release checks</a>
+</p>
 
-## Stage 1 — Foundation, Stabilization & HAVEN Vision
+<p align="center">
+  <a href="https://github.com/navyaanubhutii/HAVEN/actions/workflows/quality.yml"><img src="https://github.com/navyaanubhutii/HAVEN/actions/workflows/quality.yml/badge.svg?branch=main" alt="HAVEN quality checks"/></a>
+</p>
 
-This branch implements **Stage 1 of 10**: stabilizing the React/TypeScript + FastAPI foundation and replacing the placeholder scan screen with **HAVEN Vision**, a genuine local receipt ingestion pipeline.
+# HAVEN
 
-### Key Capabilities
+**Do we already have milk? What should we use first? What do we still need for dinner?**
 
-- **5-Step HAVEN Vision Flow:** Capture → Preview → Processing → Review → Confirmation.
-- **Local Receipt OCR:** JPEG, PNG, and WebP photos are processed locally using Pillow, optional OpenCV preprocessing (EXIF orientation, intelligent resizing, contrast/lighting assessment, deskew, denoising & adaptive thresholding when needed), and your installed **Tesseract OCR** binary via `pytesseract`.
-- **Plain Text & CSV Support:** `.txt` and `.csv` receipts are parsed directly without OCR.
-- **Indian Grocery Receipt Parser:** Prioritizes common Indian formats (DMart, Reliance Smart, More Supermarket, BigBasket, Blinkit, Zepto, Swiggy Instamart, and independent supermarkets), INR/₹/Rs. prices, GST/CGST/SGST/discount/total exclusion, multiplication-based quantities, two-line item blocks, and Indian grocery staples (`atta`, `maida`, `rava`, `dal`, `dahi`, `paneer`, `poha`, `chana`, `rajma`, `methi`, `palak`, `jeera`, `haldi`, etc.).
-- **Transparent Categorization & Confidence:** Rule-based classification across 13 categories (`Dairy`, `Vegetables`, `Fruits`, `Grains`, `Pulses`, `Bakery`, `Snacks`, `Beverages`, `Spices`, `Meat & Seafood`, `Frozen Foods`, `Household Essentials`, `Other`). Clearly separates measured Tesseract OCR confidence, parse certainty, category rule source, and expiry provenance (`manufacturer_verified`, `user_entered`, `estimated`, `unknown`).
-- **Duplicate Detection:** Checks scanned candidates against existing pantry inventory by normalized name, category, unit compatibility, storage location, purchase date, and expiry date. Users choose to add as a separate batch, combine compatible quantities (with explicit confirmation if expiry dates differ), edit, or skip.
-- **Fail-Closed Honesty:** No fabricated demo groceries when OCR fails, times out, or rejects an unsupported file.
+HAVEN connects those questions. Review a receipt once, then use the same groceries to plan meals, check upcoming dates and build a shopping list. You can start in a browser without creating an account.
 
-### Capability Boundaries & Known Limitations
+## A two-minute tour
 
-- **Supabase configuration required for cloud sync:** When `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`) are not configured, HAVEN operates cleanly in isolated Guest Mode using browser `localStorage`.
-- **Not universal receipt compatibility:** Handwritten, heavily crumpled, blurred, curved, or multi-column promo flyers may produce partial or noisy OCR results. Review every field before saving.
-- **Shelf-life estimates are suggestions:** Estimated dates come from deterministic product/category rules, never verified manufacturer dates. Always inspect package labels and food safety yourself.
-- **Barcode scanning & product photo recognition:** Not implemented yet.
-- **Rule-based recipes & insights:** No external LLM API is called. Only explicitly logged actions count toward waste insights.
+1. [Open HAVEN](https://haven-chi-lac.vercel.app/), skip the introduction and choose **Continue as Demo Guest**.
+2. Open **Pantry**. Filter by fridge and sort by earliest expiry. Undated batches are counted separately.
+3. Open **Scan** and upload a photo or a text file. For a quick test, save the following three lines as `receipt.txt`.
 
----
+   ```text
+   Organic Spinach    40.00
+   Whole Milk         60.00
+   TOTAL             100.00
+   ```
 
-## Stage 2 — Secure Identity, Database Architecture & Cloud Persistence
+4. Review both items, check the prices and resolve any duplicate suggestions. Only confirmed items enter your pantry.
+5. Open **Meal planner → Week at a glance**. Pick a slot, set servings and preview missing ingredients before adding them to your list.
+6. Ask **Copilot** “What is on my shopping list?” or “Which items have no expiry date?”
 
-Stage 2 adds genuine Supabase authentication, household-scoped PostgreSQL persistence, non-recursive Row-Level Security (RLS), and guest-to-account isolation on top of Stage 1 HAVEN Vision.
+## How the pieces fit together
 
-### Key Capabilities
+| Area | What you can do |
+| --- | --- |
+| **Vision** | Review JPEG, PNG, WebP, text and CSV receipts. Edit names, units, quantities, storage, prices and dates. |
+| **Pantry** | Keep purchases in separate batches, distinguish estimated dates and record use or disposal. |
+| **Kitchen** | Match ingredients to recipes and organize 28 weekly meal slots across breakfast, lunch, dinner and snacks. |
+| **Shopping** | Spot duplicate purchases, share open items and estimate a trip subtotal from recent matching INR prices. The estimate excludes unpriced items and mismatched units. |
+| **Copilot** | Ask about household records. A supported browser with a ready language model can generate a read-only follow-up on device. |
+| **Insights** | Compare use and discard events across 7, 30 or 90 days. Category bars measure logged events, not weight or carbon savings. |
+| **Households** | Invite an existing verified user under **Me**. They can accept or decline in the app. Invitations expire after seven days. No email is sent. |
 
-- **Supabase Authentication & Session Lifecycle:** Email/password registration, email verification & resend, sign-in, session restoration, automatic token refresh, forgot-password / password recovery (`PASSWORD_RECOVERY` flow), sign-out cleanup, and expired-session notices.
-- **Atomic Household Initialization:** On first authenticated session, `initialize_household(...)` (with `pg_advisory_xact_lock`) atomically creates/ensures the user's profile, primary household, `owner` membership, and `user_preferences`.
-- **Incremental PostgreSQL Schema & Non-Recursive RLS:** Migrations in `supabase/migrations/` enable RLS on all private tables (`profiles`, `households`, `household_memberships`, `user_preferences`, `inventory_items`, `shopping_lists`, `shopping_list_items`, `waste_history`, `migration_records`) using `SECURITY DEFINER` helpers (`SET search_path = public, auth`).
-- **Repository Abstraction & Zero-Retention OCR:**
-  - `inventoryRepository.ts` & `shoppingRepository.ts` isolate Guest Mode (`haven_guest_*_v2`) from Authenticated Cloud Mode (Supabase).
-  - Receipt confirmation uses atomic, idempotent `commit_inventory_operations(...)` RPC (`client_request_id` deduplication) while keeping receipt photos and raw OCR text transient in memory.
-- **Consent-Based Guest Migration:** Signing in with existing user-created guest items opens `GuestMigrationModal` with item & duplicate counts, offering explicit **Import my local data** (`migrate_guest_data(...)` RPC), **Keep local separate**, or **Skip for now**.
-- **FastAPI JWT Verification:** `server/auth.py` verifies Supabase JWTs (JWKS `RS256`/`ES256` or `SUPABASE_JWT_SECRET` `HS256`, `exp`, `aud`, `iss`, `sub`) for protected routes (`/api/auth/me`) and rate-limits `/api/scan/extract`.
+## Where your data goes
 
-### Supabase Dashboard & Migration Setup
-
-1. Create a Supabase project and enable **Email** provider under **Authentication → Providers**.
-2. Under **Authentication → URL Configuration**, add your local origin (`http://localhost:3000`) to **Site URL** and **Redirect URLs**.
-3. Apply the SQL migrations in order via Supabase SQL Editor or `supabase db push`:
-   - `supabase/migrations/20261229_001_stage2_identity_households_rls.sql`
-   - `supabase/migrations/20261229_002_stage2_transactional_rpcs.sql`
-   - `supabase/migrations/20261229_003_stage3_intelligence_and_planning.sql`
-4. Copy `.env.example` to `.env` (or `web/.env.local` + `server/.env`) and set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (or `VITE_SUPABASE_ANON_KEY`), and `SUPABASE_URL`. Never put `SUPABASE_SERVICE_ROLE_KEY` or `OPENAI_API_KEY` in any `VITE_*` variable.
-
----
-
-## Stage 3 — Household Intelligence & AI Ecosystem
-
-Stage 3 transforms HAVEN into an intelligent household operating system grounded in real pantry, meal-plan, consumption, and waste data.
-
-### Deterministic vs Optional AI Features
-
-| Feature | Engine | External AI Required? |
-| --- | --- | --- |
-| **Kitchen Intelligence** (`server/recipe_engine.py`, `web/src/services/intelligenceEngine.ts`) | Deterministic ranking (excludes expired stock & declared allergies, scales servings) | **No** |
-| **Weekly Meal Planner** (`server/meal_planner.py`, `MealPlannerScreen.tsx`) | Deterministic Monday–Sunday planner, ingredient overlap & pantry-checked shopping diff | **No** |
-| **Predictive Grocery Intelligence** (`server/prediction_engine.py`, `InsightsScreen.tsx`) | Statistical consumption rate, run-out estimates, overbuying & waste alerts with data sufficiency labels | **No** |
-| **HAVEN Copilot** (`server/copilot_engine.py`, `CopilotScreen.tsx`) | 8 grounded household tools + deterministic intent router with claim-type badges | **Optional** (`OPENAI_API_KEY` in backend `.env`; falls back deterministically when unconfigured) |
-
-### Phase 3 Architecture
-
-```text
-React Frontend (web/src/)
-  ├── Kitchen Intelligence (RecipesScreen.tsx) + Meal Planner (MealPlannerScreen.tsx)
-  ├── Predictive Insights (InsightsScreen.tsx) + Grounded Copilot (CopilotScreen.tsx)
-  ├── Deterministic Engine (services/intelligenceEngine.ts)
-  └── Guest / Cloud Repositories (mealPlanRepository.ts, copilotRepository.ts)
-          │                                       │
-          ▼ (Supabase RLS)                        ▼ (Bearer JWT)
-Supabase PostgreSQL                        FastAPI Backend (server/)
-  ├── meal_plans, meal_plan_items            ├── /api/kitchen/recommend
-  ├── consumption_events                     ├── /api/meals/shopping-diff
-  └── copilot_conversations, messages        ├── /api/intelligence/predictions
-                                             └── /api/copilot/ask (optional OPENAI_API_KEY)
+```mermaid
+flowchart TD
+    UI["React and TypeScript"] -->|Guest| Local["Browser storage"]
+    UI -->|Signed in| Auth["Supabase Auth"]
+    Auth --> DB["PostgreSQL with household access policies"]
+    UI -->|Receipt photo| OCR{"Server OCR available?"}
+    OCR -->|Yes| Native["Tesseract on FastAPI"]
+    OCR -->|No| Browser["Tesseract.js in the browser"]
+    Browser -->|Extracted text| Parser["FastAPI receipt parser"]
+    Native --> Parser
+    Parser --> Review["Editable review"]
+    Review -->|Confirm| UI
 ```
 
----
+- **Guest mode** keeps records in your browser. Clearing site data can remove them. Importing guest data into a household requires confirmation.
+- **Offline use** starts after an online visit has cached the public app shell. While signed in, manual pantry additions, shopping additions and checkmarks can wait in the current tab. Reconnect before closing it. If a shared item changed, review the conflict before retrying. Other cloud operations and receipt parsing require a connection.
+- **Receipt processing** uses the HAVEN backend. Browser OCR sends extracted text. Native OCR sends the photo. HAVEN does not intentionally archive receipt photos. Redact payment and personal details before uploading.
+- **AI** is optional. Household lookups and recommendations work without a paid provider. The browser follow-up uses up to six recent messages. Configuring the optional server-side OpenAI integration sends relevant questions and household context to that provider.
+- **Reminders** appear in the app. Signed-in users can opt into a generic morning notification on supported devices. The scheduled check uses household time and dates within three days. Product names stay off the lock screen.
 
-## Architecture Overview
+> Shelf-life estimates are editable suggestions. Follow package labels and safe storage guidance. Check ingredients and allergy information independently.
 
-```text
-web/                         # React 18 + TypeScript + Tailwind CSS (Vite, port 3000)
-  src/screens/ScanScreen.tsx       # Capture, Preview (rotation/replace/cancel), Processing/Error
-  src/screens/ScanReviewScreen.tsx # Editable review, transparent confidence, duplicates, confirm
-  src/services/api.ts              # Abortable fetch client for FastAPI (no fake fallbacks)
-  src/services/store.ts            # Timezone-safe calendar expiry math & duplicate matching
-  src/types.ts                     # Shared TypeScript interfaces (13 categories, provenance)
+## Run locally
 
-server/                      # Python 3.11 + FastAPI (uvicorn, port 8000)
-  main.py                          # CORS-restricted FastAPI routes & .env loading
-  receipt_ocr.py                   # Validation, adaptive Pillow/OpenCV preprocessing, Tesseract OCR
-  receipt_parser.py                # Modular text/CSV parser with Indian retailer & unit rules
-  product_catalog.py               # 13-category deterministic classifier & name normalization
-  expiry_engine.py                 # Strict ISO date parsing & provenance-aware expiry engine
-  scan_service.py                  # Size/magic-byte checks, bounded concurrency, safe error codes
-  tests/test_haven.py              # Unit, security, parser, API, and real Tesseract OCR tests
+Use Node.js 22 and Python 3.11 to match CI. Start the two processes in separate terminals from the repository root.
 
-.github/workflows/quality.yml      # CI: npm ci + tsc + build + Tesseract + compileall + unittest
-```
+**Frontend**
 
----
-
-## Tesseract OCR Setup
-
-Image OCR requires a local Tesseract installation with English traineddata (`eng`).
-
-- **Windows:** Install Tesseract OCR (typically `C:\Program Files\Tesseract-OCR`). Add it to `PATH` or set `TESSERACT_CMD` in `.env`.
-- **Ubuntu / Debian:** `sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng`
-- **macOS (Homebrew):** `brew install tesseract`
-
-Verify your installation:
-
-```powershell
-tesseract --version
-tesseract --list-langs
-python -c "import pytesseract; print(pytesseract.get_tesseract_version())"
-```
-
-Auto-discovery checks `TESSERACT_CMD` first, then `PATH`, then standard OS install directories. No machine-specific paths are hardcoded in production code.
-
----
-
-## Environment Configuration
-
-Copy `.env.example` to `.env` (never commit `.env`):
-
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `VITE_API_URL` | `http://localhost:8000` | Backend origin used by the frontend |
-| `HAVEN_ALLOWED_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated allowed CORS origins |
-| `TESSERACT_CMD` | *(blank — auto-discover)* | Optional explicit path to `tesseract` executable |
-| `OCR_LANGUAGE` | `eng` | Tesseract traineddata language code (e.g. `eng`) |
-| `OCR_TIMEOUT_SECONDS` | `15` | Per-receipt OCR timeout (1–60 seconds) |
-| `MAX_SCAN_BYTES` | `5242880` | Max upload size in bytes (5 MB) |
-| `MAX_IMAGE_PIXELS` | `16000000` | Max decoded image pixels (16 MP) |
-| `MAX_IMAGE_DIMENSION` | `8000` | Max single image edge length (px) |
-| `MAX_CONCURRENT_OCR` | `2` | Bounded concurrent OCR jobs |
-| `LOG_LEVEL` | `INFO` | Backend logging verbosity |
-
----
-
-## Development Commands
-
-Start the FastAPI backend:
-
-```bash
-cd server
-python -m pip install -r requirements.txt
-python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Start the frontend dev server (separate terminal):
-
-```bash
+```sh
 cd web
 npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000`. API health & OCR readiness are exposed at `http://localhost:8000/api/health` and `http://localhost:8000/api/scan/status`.
+**Backend**
 
----
+```sh
+cd server
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# macOS or Linux: source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --reload --port 8000
+```
 
-## Testing & Verification Commands
+Open [localhost:3000](http://localhost:3000). Check [API health](http://localhost:8000/api/health) and [scanner status](http://localhost:8000/api/scan/status). The frontend prepares the English browser OCR files before development and production builds. To use an existing native Tesseract installation, put its executable on PATH or configure `TESSERACT_CMD`.
 
-Frontend typecheck, unit tests (Vitest + RTL), and production build:
+### Optional cloud configuration
 
-```bash
+Start with [the environment template](.env.example). Keep actual values out of Git.
+
+| File | Settings |
+| --- | --- |
+| `web/.env.local` | `VITE_API_URL`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` |
+| `server/.env` | `SUPABASE_URL`, `HAVEN_ALLOWED_ORIGINS`, optional OCR settings and optional `OPENAI_API_KEY` |
+| Supabase dashboard | Enable email authentication and allow your local and production callback URLs. |
+
+Everything prefixed with `VITE_` is visible to visitors. Keep private keys on the server.
+
+1. For a fresh Supabase project, apply [schema.sql](supabase/schema.sql), then [migrations 001–004](supabase/migrations) in order. Check existing objects before applying migrations to an established project.
+2. For optional push, review [migration 005](supabase/migrations/20261229_005_haven_reminders.sql) and replace `YOUR_PROJECT_REF` with your project reference before execution. It uses pg_cron and pg_net. Set your frontend origin in the [reminder function](supabase/functions/haven-reminders/index.ts).
+3. Deploy `haven-reminders` with its own request authentication. Account requests validate the bearer token with Supabase Auth. Scheduled calls consume a short-lived, single-use database ticket. The job skips dispatch when no devices are registered.
+4. See the [release guide](web/RELEASE.md) for hosting, rollback and device checks.
+
+## Test the project
+
+```sh
 cd web
 npx tsc --noEmit
 npm test
 npm run build
-```
-
-Backend compilation, unit tests, security tests, and real Tesseract OCR integration tests:
-
-```bash
-cd server
+cd ../server
 python -m compileall -q .
 python -m unittest discover -s tests -v
 ```
 
+The native OCR integration tests require Tesseract with English language data. [GitHub Actions](.github/workflows/quality.yml) runs the build and regression suites.
+
+For an isolated PostgreSQL test of household creation, membership and invitation acceptance, run these commands from the repository root. The test uses synthetic identities and an in-memory database.
+
+```sh
+npm install --prefix checks --no-save @electric-sql/pglite@0.6.4
+node checks/households.mjs
+```
+
+The [browser smoke test](web/checks/guest_smoke.py) covers the guest workflow and offline reload. Hosted sign-in, real push delivery and browser model availability need separate device checks.
+
 ---
 
-## Receipt Privacy & Security
-
-- Uploaded receipt images are processed **entirely in memory** and discarded immediately after OCR completes.
-- No receipt images are retained on disk or sent to third-party AI/cloud OCR services.
-- Logs record only non-sensitive metadata (line count, mean confidence, dimensions, preprocessing steps, elapsed milliseconds) — never raw receipt images or payment lines.
-- Endpoints enforce upload size limits, content magic-byte validation, pixel/dimension bounds, execution timeouts, and bounded OCR concurrency.
-- No real personal receipts are included in the repository or test suite.
+Built by [Navya Anubhuti](https://github.com/navyaanubhutii) · CSE undergraduate at BMSCE · [LinkedIn](https://www.linkedin.com/in/navya-anubhuti-554476199/)

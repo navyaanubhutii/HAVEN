@@ -344,7 +344,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <ShieldCheck className="w-3.5 h-3.5 text-haven-600" />
               Receipt Photos
             </span>
-            <span className="font-bold text-emerald-600 dark:text-emerald-400">Processed transiently (Not stored)</span>
+            <span className="font-bold text-emerald-800 dark:text-emerald-300">Processed transiently (Not stored)</span>
           </div>
         </div>
 

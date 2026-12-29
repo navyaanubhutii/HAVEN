@@ -259,3 +259,15 @@ nav.fixed { padding-bottom: calc(.5rem + env(safe-area-inset-bottom)); }
   header.sticky button[title], header.sticky button[aria-pressed]{padding:.4rem;}
   .haven-dashboard .haven-section-heading{flex-wrap:wrap;}
 }
+/* Keep secondary information legible on tinted surfaces. */
+html:not(.dark) main :is(.text-slate-400,.text-slate-500){color:#485a6c}
+.dark main :is(.text-slate-400,.text-slate-500){color:#bbcad9}
+.haven-eyebrow,.haven-date,.haven-intro-copy,.haven-section-kicker,.haven-dashboard-footer,
+.haven-priority-name small,.haven-actions small,.haven-stat-card>span:nth-of-type(2),
+.haven-recipe-feature p,.haven-recipe-kicker,.haven-recipe-feature h2 em,.haven-empty span {color:#415e4b}
+.haven-heading-stop,.haven-section-flower,.haven-dashboard-footer span,.haven-stat-symbol {color:#426842}
+.haven-due{color:#704913}
+.haven-due-urgent{color:#89341b}
+.haven-hero-edition{opacity:.92}
+.dark :is(.haven-eyebrow,.haven-section-kicker,.haven-dashboard-footer,.haven-priority-name small,.haven-actions small,.haven-stat-card>span:nth-of-type(2),.haven-empty span,.haven-section-heading button,.haven-section-flower,.haven-stat-symbol,.haven-heading-stop){color:#c5d8bf}
+.haven-item-index:not(.is-expired){color:#405f40}

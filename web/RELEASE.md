@@ -8,8 +8,19 @@ Serve the built output with `python -m http.server 4567 -d dist`. In a separate 
 
 - The production frontend calls https://haven-backend-2vol.onrender.com. Keep the exact Vercel production origin in the API allowlist. Check the scanner after either host changes.
 - Browser OCR loads an English model from the same origin on demand when native Tesseract is unavailable. Only extracted text is submitted in this fallback. Native mode sends photos to FastAPI. Review results before saving. Scanning requires connectivity.
-- Only the public shell and static assets are precached. Guest records use browser storage. Authenticated edits require connectivity. No automatic replay of failed cloud writes is implemented.
-- Open shopping list sharing exports a snapshot. Household refresh reads existing authorized memberships. Owners can separately invite verified HAVEN users from Me. Apply migration 004 before enabling this feature. Reminders appear in the app.
+- Only the public shell and static assets are precached. Guest records use browser storage. While signed in, pantry and shopping additions and shopping checkmarks can queue in this tab. Reconnect before closing. Existing conflicts must be reviewed. Other cloud edits require connectivity.
+- Open shopping list sharing exports a snapshot. Household refresh reads existing authorized memberships. Owners can separately invite verified HAVEN users from Me. Apply migration 004 before enabling this feature. In-app reminders work without push. For optional Web Push, configure migration 005 and deploy the haven-reminders function. Confirm the project reference and allowed frontend origin first.
 - Price estimates exclude missing prices, different units and currencies other than INR. Waste comparisons count events and depend on how consistently actions are logged.
-- Before enabling shared offline edits, validate the existing three migrations, membership policies, sign-in, account switching and cloud writes in a dedicated test project.
-- To roll back, promote the last verified Vercel build and check that the service worker updates after closing existing tabs. No database changes are required for these frontend releases.
+- Before a wider rollout, verify email sign-in, account switching, invitation acceptance, offline replay, and a real notification on two authorized test devices. The local fixture tests database behavior, not the hosted identity provider.
+- To roll back, promote the last verified Vercel build and check that the service worker updates after closing existing tabs. A frontend rollback does not remove database objects or stop the scheduled reminder job. Disable that job separately if retiring reminders.
+
+## Automated accessibility checks
+
+From the repository root, install the isolated test dependencies with `npm install --prefix checks --no-save @electric-sql/pglite@0.6.4 axe-core@4`. With the built site served locally as above, run these from web with Python Playwright and Chromium available.
+
+```sh
+python checks/accessibility.py
+python checks/accessibility.py dark
+```
+
+The script checks nine guest screens using axe rules tagged WCAG 2 A, AA and 2.1 AA. Also check keyboard order, focus restoration, reduced motion, zoom, screen reader announcements and other authenticated screens manually.

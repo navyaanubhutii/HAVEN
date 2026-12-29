@@ -396,7 +396,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
               <button
                 type="button"
                 onClick={() => cameraInputRef.current?.click()}
-                className="flex-1 py-3.5 px-5 rounded-2xl bg-haven-900 hover:bg-haven-800 dark:bg-haven-500 dark:hover:bg-haven-400 text-linen dark:text-charcoal font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-colors"
+                className="flex-1 py-3.5 px-5 rounded-2xl bg-haven-900 hover:bg-haven-800 dark:bg-haven-600 dark:hover:bg-haven-700 text-linen dark:text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-colors"
               >
                 <Camera className="w-4 h-4" />
                 <span>Take Photo</span>
@@ -547,7 +547,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
             <button
               type="button"
               onClick={handleAnalyze}
-              className="py-3.5 px-6 rounded-2xl bg-haven-900 hover:bg-haven-800 dark:bg-haven-500 dark:hover:bg-haven-400 text-linen dark:text-charcoal font-bold text-sm shadow-lg shadow-haven-900/15 flex items-center justify-center gap-2 transition-colors"
+              className="py-3.5 px-6 rounded-2xl bg-haven-900 hover:bg-haven-800 dark:bg-haven-600 dark:hover:bg-haven-700 text-linen dark:text-white font-bold text-sm shadow-lg shadow-haven-900/15 flex items-center justify-center gap-2 transition-colors"
             >
               <span>Analyze receipt</span>
               <ArrowRight className="w-4 h-4" />
@@ -639,7 +639,7 @@ export const ScanScreen: React.FC<ScanScreenProps> = ({ onNavigate, onScanComple
                 <button
                   type="button"
                   onClick={handleAnalyze}
-                  className="py-3 px-5 rounded-2xl bg-haven-900 hover:bg-haven-800 dark:bg-haven-500 dark:hover:bg-haven-400 text-linen dark:text-charcoal font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
+                  className="py-3 px-5 rounded-2xl bg-haven-900 hover:bg-haven-800 dark:bg-haven-600 dark:hover:bg-haven-700 text-linen dark:text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors"
                 >
                   <RefreshCw className="w-4 h-4" />
                   <span>Retry scan</span>

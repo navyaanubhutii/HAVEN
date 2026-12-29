@@ -114,7 +114,7 @@ export const ShoppingListScreen: React.FC<ShoppingListScreenProps> = ({
       {/* HAVEN AI PREDICTIVE SUGGESTIONS */}
       {aiSuggestedItems.length > 0 && (
         <div className="space-y-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider px-1">
+          <div className="flex items-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300 dark:text-amber-400 uppercase tracking-wider px-1">
             <Sparkles className="w-4 h-4" />
             <span>Haven Predictive Restocks</span>
           </div>
@@ -173,6 +173,7 @@ export const ShoppingListScreen: React.FC<ShoppingListScreenProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <button
+                    aria-label={item.name + " purchased"} aria-pressed={item.isCompleted}
                     onClick={() => onToggleComplete(item.id)}
                     className={`w-6 h-6 rounded-lg flex items-center justify-center transition-colors ${
                       item.isCompleted

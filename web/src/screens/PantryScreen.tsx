@@ -247,7 +247,7 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
                     <button
                       onClick={() => onRescueItem(item.id)}
                       title="Mark as Used Before Expiry"
-                      className="py-1 px-2 rounded-lg text-emerald-700 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 font-semibold text-[11px] flex items-center gap-1"
+                      className="py-1 px-2 rounded-lg text-emerald-700 dark:text-emerald-200 dark:hover:bg-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 font-semibold text-[11px] flex items-center gap-1"
                     >
                       <CheckCircle className="w-3.5 h-3.5" />
                       <span>Mark Used</span>

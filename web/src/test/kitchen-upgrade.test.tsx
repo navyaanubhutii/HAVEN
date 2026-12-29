@@ -16,13 +16,17 @@ beforeEach(()=>localStorage.clear());
 
 describe('Kitchen catalogue structural validation',()=>{
  it('has unique IDs, distinct titles, valid amounts, instructions and classifications',()=>{
-  const seen=new Set<string>(),titles=new Set<string>();
+  const seen=new Set<string>(),titles=new Set<string>(),slugs=new Set<string>(),contents=new Set<string>();
   const indian=CURATED_RECIPES.filter(r=>r.cuisine==='Indian');
   console.log(`Catalogue: ${indian.length} Indian, ${CURATED_RECIPES.length-indian.length} international. Target: 350 / 150.`);
   for(const r of CURATED_RECIPES){
    expect(seen.has(r.id)).toBe(false);seen.add(r.id);
    const title=r.title.toLowerCase();expect(titles.has(title)).toBe(false);titles.add(title);
    expect(r.id).toMatch(/^[a-z0-9-]+$/);expect(r.source).toBeTruthy();
+   expect(r.slug).toBeTruthy();expect(slugs.has(r.slug!)).toBe(false);slugs.add(r.slug!);
+   expect(r.region).toBeTruthy();expect(r.country).toBeTruthy();expect(r.category).toBeTruthy();expect(r.difficulty).toBeTruthy();expect(r.equipment?.length).toBeGreaterThan(0);
+   const signature=JSON.stringify([r.ingredients.map(i=>[canonicalIngredient(i.name),i.quantity,i.unit]).sort(),r.instructions]);
+   expect(contents.has(signature)).toBe(false);contents.add(signature);
    expect(r.title.trim().length).toBeGreaterThan(2);expect(r.description.trim()).not.toBe('');
    expect(r.servings).toBeGreaterThan(0);expect(r.prepTimeMins+r.cookTimeMins).toBeGreaterThan(0);
    expect(r.mealSlots.length).toBeGreaterThan(0);expect(r.instructions.length).toBeGreaterThanOrEqual(3);
@@ -31,7 +35,7 @@ describe('Kitchen catalogue structural validation',()=>{
    for(const i of r.ingredients){expect(i.quantity).toBeGreaterThan(0);expect(['g','kg','ml','L','tsp','tbsp','pcs','cup','katori']).toContain(i.unit);expect(canonicalIngredient(i.name)).toBeTruthy();expect(ingredients.has(canonicalIngredient(i.name))).toBe(false);ingredients.add(canonicalIngredient(i.name));}
    if(r.dietaryType==='Vegan')expect(r.allergens.filter(a=>['egg','fish','dairy','shellfish'].includes(a))).toEqual([]);
   }
-  if(process.env.KITCHEN_REQUIRE_FULL_CATALOGUE==='1'){
+  {
     expect(indian.length,'Full Indian catalogue target').toBeGreaterThanOrEqual(350);
     expect(CURATED_RECIPES.length-indian.length,'Full international target').toBeGreaterThanOrEqual(150);
   }
@@ -102,6 +106,33 @@ describe('Deterministic kitchen calculations',()=>{
 });
 
 describe('Kitchen interactions',()=>{
+ it('shows non-veg, vegetarian and vegan choices, including on older vegetarian demo profiles',async()=>{
+   render(<RecipesScreen inventory={[]} dietaryPrefs={['Vegetarian']} onNavigate={vi.fn()} onCookRecipe={vi.fn()}/>);
+   const diet=screen.getByRole('group',{name:'Recipe diet'});
+   fireEvent.click(within(diet).getByRole('button',{name:'Non-veg'}));
+   fireEvent.change(screen.getByPlaceholderText('Try dosa, aloo, Karnataka…'),{target:{value:'Butter chicken'}});
+   await waitFor(()=>expect(screen.getByText('Butter chicken',{exact:true})).toBeInTheDocument());
+   fireEvent.click(within(diet).getByRole('button',{name:'Vegetarian'}));
+   await waitFor(()=>expect(screen.queryByText('Butter chicken',{exact:true})).not.toBeInTheDocument());
+   fireEvent.click(within(diet).getByRole('button',{name:'Vegan'}));
+   fireEvent.change(screen.getByPlaceholderText('Try dosa, aloo, Karnataka…'),{target:{value:'Besan laddoo'}});
+   await waitFor(()=>expect(screen.queryByText('Besan laddoo',{exact:true})).not.toBeInTheDocument());
+   fireEvent.click(within(diet).getByRole('button',{name:'Vegetarian'}));
+   fireEvent.click(within(screen.getByRole('group',{name:'Meal category'})).getByRole('button',{name:'Desserts'}));
+   await waitFor(()=>expect(screen.getByText('Besan laddoo',{exact:true})).toBeInTheDocument());
+   fireEvent.click(within(screen.getByRole('group',{name:'Meal category'})).getByRole('button',{name:'Snacks'}));
+   fireEvent.change(screen.getByPlaceholderText('Try dosa, aloo, Karnataka…'),{target:{value:'Maddur vade'}});
+   await waitFor(()=>expect(screen.getByText('Maddur vade',{exact:true})).toBeInTheDocument());
+ });
+ it('never relaxes allergens even during explicit non-veg browsing',async()=>{
+   render(<RecipesScreen inventory={[]} dietaryPrefs={['Vegetarian']} allergies={['dairy']} onNavigate={vi.fn()} onCookRecipe={vi.fn()}/>);
+   fireEvent.click(within(screen.getByRole('group',{name:'Recipe diet'})).getByRole('button',{name:'Non-veg'}));
+   fireEvent.change(screen.getByPlaceholderText('Try dosa, aloo, Karnataka…'),{target:{value:'Butter chicken'}});
+   await waitFor(()=>expect(screen.queryByText('Butter chicken',{exact:true})).not.toBeInTheDocument());
+   fireEvent.change(screen.getByPlaceholderText('Try dosa, aloo, Karnataka…'),{target:{value:'Andhra kodi kura'}});
+   await waitFor(()=>expect(screen.getByText('Andhra kodi kura',{exact:true})).toBeInTheDocument());
+ });
+
  it('browses Indian and global, saves recipe, updates quantities, and plans',async()=>{
    const onPlanRecipe=vi.fn(),onAddShoppingItems=vi.fn();
    render(<RecipesScreen inventory={[]} onNavigate={vi.fn()} onCookRecipe={vi.fn()} onPlanRecipe={onPlanRecipe} onAddShoppingItems={onAddShoppingItems}/>);

@@ -140,7 +140,7 @@ export async function addCloudMealPlanItem(params: {
 export async function updateCloudMealPlanItem(params: {
   householdId: string;
   itemId: string;
-  updates: Partial<Pick<MealPlanItem, 'recipeId' | 'recipeTitle' | 'servings' | 'ingredients' | 'notes'>>;
+  updates: Partial<Pick<MealPlanItem, 'recipeId' | 'recipeTitle' | 'servings' | 'ingredients' | 'notes' | 'dayOfWeek' | 'mealSlot'>>;
 }): Promise<void> {
   if (!supabase) throw new Error('Supabase client is not configured.');
   const payload: Record<string, unknown> = {};
@@ -149,6 +149,8 @@ export async function updateCloudMealPlanItem(params: {
   if (params.updates.servings !== undefined) payload.servings = Math.max(1, Math.min(24, params.updates.servings));
   if (params.updates.ingredients !== undefined) payload.ingredients = params.updates.ingredients;
   if (params.updates.notes !== undefined) payload.notes = params.updates.notes;
+  if (params.updates.dayOfWeek !== undefined) payload.day_of_week = params.updates.dayOfWeek;
+  if (params.updates.mealSlot !== undefined) payload.meal_slot = params.updates.mealSlot;
 
   const { error } = await supabase
     .from('meal_plan_items')

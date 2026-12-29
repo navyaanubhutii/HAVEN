@@ -1,3 +1,4 @@
+import {regionalData} from './catalogue-regional';
 import type {MealSlot} from '../types';
 import {canonicalIngredient,ingredientAliases} from './ingredients';
 export interface KitchenSeed {
@@ -117,10 +118,30 @@ const rows:Row[] = [
 ['Homestyle sambar','South India','India','Indian','Dal',['lunch','dinner'],15,30,'Vegan',[],'Pigeon peas split|120|g;Carrot|100|g;Tomato|120|g;Drumstick vegetable|100|g;Tamarind pulp|15|g;Sambar powder|12|g;Mustard seeds|3|g;Curry leaves|4|g;Oil|12|ml;Salt|3|g','Pressure-cook rinsed dal in water until soft and mash gently.~Simmer chopped vegetables in tamarind water with sambar powder until tender.~Add mashed dal and salt; simmer briefly, then finish with mustard and curry leaves tempered in oil.'],
 ['Cabbage palya','Karnataka','India','Indian','Sabzi',['lunch','dinner'],10,15,'Vegan',[],'Cabbage|300|g;Coconut|40|g;Mustard seeds|3|g;Black gram split|6|g;Green chilli|5|g;Curry leaves|4|g;Oil|10|ml;Salt|3|g','Wash and shred cabbage finely.~Heat oil, temper mustard and black gram, and add chilli and curry leaves.~Stir in cabbage and salt; cook covered until tender-crisp, then fold in coconut.'],
 ];
+function parseRegional(data:string):Row[]{
+ let region='',country='',cuisine='';
+ return data.trim().split(/\n/).flatMap(line=>{
+   if(line.startsWith('# ')){[region,country,cuisine]=line.slice(2).split('|');return [];}
+   if(!line.trim())return [];
+   const [title,category,diet,timing,ingredientText,steps]=line.split('|');
+   const [prep,cook]=timing.split(',').map(Number);
+   const slots:MealSlot[]=category==='Breakfast'?['breakfast']:['Snacks','Traditional sweets','Dessert','Beverage'].includes(category)?['snacks']:['lunch','dinner'];
+   const ingredients=ingredientText.split(',').map(i=>{const m=i.match(/^(\d+(?:\.\d+)?)(g|ml|pcs) (.+)$/);if(!m)throw Error('Invalid ingredient '+i+' in '+title);return m[3]+'|'+m[1]+'|'+m[2];}).join(';');
+   return [[title,region,country,cuisine,category,slots,prep,cook,diet==='V'?'Vegan':diet==='L'?'Vegetarian':'Non-Veg',[],ingredients,steps] as Row];
+ });
+}
+const resting=new Map<string,number>(regionalData.trim().split(/\n/).filter(l=>l&&!l.startsWith('#')).map(l=>{const a=l.split('|');return [a[0],Number(a[3].split(',')[2]||0)];}));
+rows.push(...parseRegional(regionalData));
 export const EXPANDED_RECIPES:KitchenSeed[]=rows.map(([title,region,country,cuisine,category,mealSlots,prepTimeMins,cookTimeMins,dietaryType,allergens,ingredientText,steps,substitution])=>{
   const ingredients=ingredientText.split(';').map(x=>{const [name,q,unit]=x.split('|');return {name,aliases:ingredientAliases(name),quantity:Number(q),unit};});
   const known:Record<string,string[]>={'mustard':['mustard seeds','mustard oil','mustard'],'sesame':['sesame seeds','sesame oil','tahini'],'soy':['soy sauce','firm tofu','kecap manis'],'gluten':['whole wheat flour','refined wheat flour','wheat noodles','bread','pasta','penne','flour tortillas','semolina','pav','soy sauce','kecap manis'],'egg':['egg'],'dairy':['curd','milk','ghee','butter','paneer','cheese','feta','mozzarella','vegetarian hard cheese'],'nuts':['cashews','almonds'],'peanuts':['peanuts','peanut butter'],'fish':['fish','fish sauce','dried fermented fish'],'shellfish':['prawns']};
-  allergens=[...new Set([...allergens,...Object.entries(known).filter(([,keys])=>ingredients.some(i=>keys.includes(canonicalIngredient(i.name)))).map(([a])=>a)])];
+  const names=ingredients.map(i=>canonicalIngredient(i.name));
+  const animal=names.some(n=>/\b(chicken|turkey|duck|pork|bacon|ham|lamb|mutton|goat meat|beef|fish|salmon|tuna|cod|sardines|anchovy|prawns?|shrimp|crab|squid|mussels|egg)\b/.test(n));
+  if(animal)dietaryType='Non-Veg';
+  const inferred:Record<string,RegExp>={gluten:/\b(wheat|semolina|bread|pasta|parotta|cracked wheat|soy sauce|barley|couscous|noodles|bulgur|rye)\b/,dairy:/\b(milk|curd|ghee|butter|paneer|cream|cheese|khoya|yogurt|feta|mozzarella)\b/,egg:/\begg\b/,fish:/\b(fish|salmon|tuna|cod|sardines|anchovy)\b/,shellfish:/\b(prawns?|shrimp|crab|squid|mussels)\b/,nuts:/\b(cashews?|almonds?|walnuts?|pistachios?|hazelnuts?)\b/,peanuts:/\b(peanuts?|groundnuts?)\b/,soy:/\b(soy|tofu|tempeh|miso|soya|edamame)\b/,sesame:/\b(sesame|tahini)\b/,mustard:/\bmustard\b/};
+  const inferredAllergens=Object.entries(inferred).filter(([a,re])=>names.some(n=>re.test(n)&&!(a==='dairy'&&/^(coconut|soy|almond|oat|rice|peanut) (milk|cream|butter)$/.test(n))&&!(a==='gluten'&&/^(rice|sweet potato|glass) noodles$/.test(n)))).map(([a])=>a);
+  if(dietaryType==='Vegan'&&inferredAllergens.includes('dairy'))dietaryType='Vegetarian';
+  allergens=[...new Set([...allergens,...inferredAllergens,...Object.entries(known).filter(([,keys])=>ingredients.some(i=>keys.includes(canonicalIngredient(i.name)))).map(([a])=>a)])];
   const slug=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,'');
-  return {id:'kitchen-'+slug,slug,title,description:category+' from '+region+'.',region,country,cuisine,category,mealSlots,prepTimeMins,cookTimeMins,servings:2,dietaryType,dietaryTags:[dietaryType,...(dietaryType==='Vegan'?['Vegetarian']:[])],allergens,budgetTier:'balanced',primaryTargetIngredient:canonicalIngredient(ingredients[0].name),ingredients,instructions:steps.split('~'),substitutions:substitution?[{ingredient:ingredients[0].name,alternative:substitution}]:[],source:'Original HAVEN home-cooking instructions (not kitchen-tested)'};
+  return {id:'kitchen-'+slug,slug,title,description:category+' from '+region+'.',region,country,cuisine,category,mealSlots,prepTimeMins,cookTimeMins,servings:2,dietaryType,dietaryTags:[dietaryType,...(dietaryType==='Vegan'?['Vegetarian']:[])],allergens,budgetTier:names.some(n=>/prawns|crab|lamb|goat meat|beef|cashews|pistachios/.test(n))?'premium':names.some(n=>/rice|flour|dal|chickpeas|potato|lentils|beans/.test(n))&&!animal?'budget':'balanced',primaryTargetIngredient:canonicalIngredient(ingredients[0].name),ingredients,instructions:steps.split('~'),substitutions:substitution?[{ingredient:ingredients[0].name,alternative:substitution}]:[],restingTimeMins:resting.get(title)||0,difficulty:prepTimeMins>25||cookTimeMins>60?'intermediate':'easy',source:'Original HAVEN home-cooking instructions (not kitchen-tested)'};
 });

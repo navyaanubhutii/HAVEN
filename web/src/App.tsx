@@ -55,6 +55,7 @@ import {
   addCloudInventoryItem,
   applyLocalScanOperations,
   commitCloudScanOperations,
+  commitKitchenCooking,
   deleteCloudInventoryItem,
   fetchCloudInventory,
   fetchCloudWasteHistory,
@@ -186,7 +187,7 @@ function HavenShell() {
   const [guestProfile, setGuestProfile] = useState<HouseholdProfile>({
     name: 'Guest Demo Household',
     language: 'en',
-    dietaryPrefs: ['Vegetarian'],
+    dietaryPrefs: [],
     membersCount: 1,
   });
 
@@ -373,7 +374,7 @@ function HavenShell() {
 
   const kitchenWorkspace=status==='authenticated'?(user?.userId||'')+':'+(household?.id||''):'guest';
   const kitchenPrefs=readKitchenPreferences(kitchenWorkspace);
-  const kitchenOptions={householdSize:effectiveProfile.membersCount,dietaryPrefs:[...effectiveProfile.dietaryPrefs,...kitchenPrefs.dietary],allergies:[...(effectiveProfile.allergies||[]),...kitchenPrefs.allergies],exclusions:kitchenPrefs.exclusions.split(',').map(x=>x.trim()).filter(Boolean),measures:kitchenPrefs.measures,maxCookingTime:kitchenPrefs.maxTime};
+  const kitchenOptions={householdSize:effectiveProfile.membersCount,dietaryPrefs:[...effectiveProfile.dietaryPrefs,...kitchenPrefs.dietary],allergies:[...(effectiveProfile.allergies||[]),...kitchenPrefs.allergies],exclusions:kitchenPrefs.exclusions.split(',').map(x=>x.trim()).filter(Boolean),measures:kitchenPrefs.measures,maxCookingTime:kitchenPrefs.maxTime,cuisinePrefs:kitchenPrefs.cuisines,budgetPreference:kitchenPrefs.budget==='Any'?undefined:kitchenPrefs.budget};
 
   // Inventory Action Handlers
   const handleAddItem = async (newItemData: Omit<InventoryItem, 'id' | 'status' | 'daysRemaining'>) => {
@@ -513,12 +514,17 @@ function HavenShell() {
     };
   };
 
-  const handleCookRecipe = async (recipe: Recipe) => {
+  const handleCookRecipe = async (recipe: Recipe,requestId:string=crypto.randomUUID()) => {
     if(status==='authenticated' && !navigator.onLine)throw new Error('Reconnect before logging household cooking.');
     const source = status==='authenticated'&&household?await fetchCloudInventory(household.id):inventory;
-    const match=allocateIngredients(recipe.requiredIngredients||[],source,kitchenPrefs.measures,verifiedLeftoverIds(source,localLeftoverHistory(kitchenWorkspace)));
+    const match=allocateIngredients(recipe.requiredIngredients||[],source,readKitchenPreferences(kitchenWorkspace).measures,verifiedLeftoverIds(source,localLeftoverHistory(kitchenWorkspace)));
     const grouped=new Map<string,{batch:InventoryItem;quantity:number}>();
     for(const a of match.allocations){const previous=grouped.get(a.batch.id);grouped.set(a.batch.id,{batch:a.batch,quantity:(previous?.quantity||0)+a.quantity});}
+    if(status==='authenticated'&&household){
+      try{await commitKitchenCooking(household.id,requestId,[...grouped.values()]);}
+      catch(error){setInventory(await fetchCloudInventory(household.id));throw new Error('No further pantry changes were made. Retry after checking stock. '+(error instanceof Error?error.message:''));}
+      setInventory(await fetchCloudInventory(household.id));setWasteHistory(await fetchCloudWasteHistory(household.id));return;
+    }
     const loggedEntries:WasteHistoryItem[]=[];
     let updated=[...source];
     try{
@@ -526,18 +532,12 @@ function HavenShell() {
         const next=Math.max(0,batch.quantity-quantity);
         const price=batch.price===undefined?undefined:batch.price*quantity/batch.quantity;
         const entry={itemName:batch.name,category:batch.category,quantity,unit:batch.unit,price,actionType:'used_before_expiry' as const};
-        if(status==='authenticated'&&household){
-          await updateCloudInventoryQuantity(household.id,batch.id,next,{quantity:batch.quantity,remainingPrice:batch.price===undefined?undefined:batch.price-price!});
-          loggedEntries.push(await logCloudWasteEvent({householdId:household.id,entry}));
-        }else{
-          loggedEntries.push({id:crypto.randomUUID(),...entry,loggedAt:new Date().toISOString()});
-        }
+        loggedEntries.push({id:crypto.randomUUID(),...entry,loggedAt:new Date().toISOString()});
         updated=updated.flatMap(i=>i.id!==batch.id?[i]:next>1e-7?[{...i,quantity:next,price:i.price===undefined?undefined:i.price-price!}]:[]);
       }
       setInventory(updated);setWasteHistory(prev=>[...loggedEntries,...prev]);
     }catch(error){
-      if(status==='authenticated'&&household){setInventory(await fetchCloudInventory(household.id));setWasteHistory(await fetchCloudWasteHistory(household.id));}
-      throw new Error('Cooking log interrupted; refreshed pantry. Check recorded quantities before retrying.');
+      throw new Error('Cooking log interrupted. Check recorded quantities before retrying.');
     }
   };
 
@@ -712,6 +712,11 @@ function HavenShell() {
     setMealPlanItems(prev=>prev.map(m=>m.id===id?{...m,servings,baseServings:servings,ingredients}:m));
   };
 
+  const handleMoveMeal = async (id:string,day:MealPlanItem['dayOfWeek'],slot:MealPlanItem['mealSlot'])=>{
+    if(status==='authenticated'&&household)await updateCloudMealPlanItem({householdId:household.id,itemId:id,updates:{dayOfWeek:day,mealSlot:slot}});
+    setMealPlanItems(prev=>prev.map(m=>m.id===id?{...m,dayOfWeek:day,mealSlot:slot}:m));
+  };
+
   const handleDeleteMealPlanItem = async (id: string) => {
     if (status === 'authenticated' && household) {
       await deleteCloudMealPlanItem(household.id, id);
@@ -753,8 +758,8 @@ function HavenShell() {
     }
 
     let assistantReply: Omit<CopilotMessage, 'id' | 'role' | 'createdAt'> | null = householdAnswer(question,inventory,shoppingList,mealPlanItems,wasteHistory);
-    if(!assistantReply && /banaye|banay[eai]|bana sak|khana|khane|kya bana|cook|recipe|lunchbox|breakfast|leftover|without buying|dinner/i.test(question)){
-      assistantReply=answerCopilotLocally({question,inventory,shoppingList,mealPlanItems,wasteHistory,dietaryPrefs:kitchenOptions.dietaryPrefs,allergies:[...kitchenOptions.allergies,...kitchenOptions.exclusions],householdSize:effectiveProfile.membersCount});
+    if(!assistantReply && /banaye|banay[eai]|bana sak|khana|khane|kya bana|cook|recipe|lunchbox|breakfast|leftover|without buying|dinner|mere paas|ghar mein|dish|suggest karo|dessert|snacks|thali|weekly|week of/i.test(question)){
+      assistantReply=answerCopilotLocally({question,inventory,shoppingList,mealPlanItems,wasteHistory,dietaryPrefs:kitchenOptions.dietaryPrefs,allergies:[...kitchenOptions.allergies,...kitchenOptions.exclusions],householdSize:effectiveProfile.membersCount,measures:kitchenOptions.measures,verifiedCookedIds:verifiedLeftoverIds(inventory,localLeftoverHistory(kitchenWorkspace))});
     }
     if (!assistantReply && status === 'authenticated' && session?.access_token) {
       const remote = await api.askCopilot(session.access_token, {
@@ -943,6 +948,7 @@ function HavenShell() {
             shoppingList={shoppingList}
             onAddMeal={handleAddMealPlanItem}
             onUpdateMealServings={handleUpdateMealServings}
+            onMoveMeal={handleMoveMeal}
             onDeleteMeal={handleDeleteMealPlanItem}
             onAddShoppingItems={handleAddBulkShoppingItems}
           />
@@ -950,6 +956,7 @@ function HavenShell() {
       case 'copilot':
         return (
           <CopilotScreen
+            onNavigateKitchen={setCurrentScreen}
             onOpenRecipe={id=>{setOpenedKitchenRecipe(id);setCurrentScreen('recipes');}}
             messages={copilotMessages}
             onAsk={handleAskCopilot}

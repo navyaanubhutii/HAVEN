@@ -1,0 +1,14 @@
+import {writeFileSync,mkdirSync} from 'node:fs';
+import {CURATED_RECIPES} from '../src/services/intelligenceEngine';
+import {canonicalIngredient,ingredientAliases,cleanIngredient} from '../src/kitchen/ingredients';
+const dir=new URL('../../server/kitchen-data/',import.meta.url);
+mkdirSync(dir,{recursive:true});
+const snake=(s:string)=>s.replace(/[A-Z]/g,m=>'_'+m.toLowerCase());
+const recipes=CURATED_RECIPES.map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[snake(k),k==='ingredients'?r.ingredients.map(i=>({...i,canonical:canonicalIngredient(i.name),aliases:ingredientAliases(i.name)})):v])));
+for(let i=0;i<recipes.length;i+=75)writeFileSync(new URL('recipes-'+String(i/75).padStart(2,'0')+'.json',dir),JSON.stringify(recipes.slice(i,i+75))+'\n');
+const alias:Record<string,string>={};
+for(const r of CURATED_RECIPES)for(const i of r.ingredients)for(const a of ingredientAliases(i.name))alias[cleanIngredient(a)]=canonicalIngredient(i.name);
+writeFileSync(new URL('aliases.json',dir),JSON.stringify(alias)+'\n');
+import nutrition from '../src/kitchen/nutrition-data.json';
+writeFileSync(new URL('portions.json',dir),JSON.stringify(Object.fromEntries(Object.entries(nutrition).map(([key,r])=>[key,r.portions])))+'\n');
+console.log('Exported',recipes.length,'records and',Object.keys(alias).length,'canonical aliases.');

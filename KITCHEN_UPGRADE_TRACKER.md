@@ -1,29 +1,27 @@
-# Kitchen upgrade tracker
+# Kitchen upgrade tracker — review branch
+Base: main at 1812d2531b8996569bf97b54436042e66b8906fd. Original HAVEN shell, auth, OCR, pantry, shopping, insights and household routes are retained. No production database changes or production merge were made.
 
-Baseline: main at 1812d2531b8996569bf97b54436042e66b8906fd. Clean source checkout; generated OCR assets remain untracked.
-Architecture: Vite/React/TypeScript with local guest storage, Supabase household-scoped RLS and existing meal/shopping repositories, FastAPI OCR and intelligence services. Keep current routes, auth, OCR and household policies. No production database writes during development.
+## Catalogue and verification
+507 records: 357 Indian and 150 international. Counts exceed or meet both targets. Original home-cooking formulations; structural, not laboratory/kitchen-tested. Regional recipes use measured ingredients, explicit active/resting time where recorded, three or more method steps, dietary and allergen metadata, source and category illustrations. Existing original records retained. Exact content/title/slug uniqueness checked; culinary editorial review remains required. 142 USDA SR Legacy reference records, not complete IFCT coverage; unavailable nutrient/weight fields remain unavailable.
 
-Baseline checks: TypeScript passed; 20 frontend tests passed; production build passed. Backend initially lacked Python dependencies; installed declared requirements without reinstalling Tesseract, then all 39 backend tests passed.
-
-Stages tracked honestly below. Catalogue target is 350 Indian + 150 international distinct validated recipes; no padded records or unverified nutrition.
-
-| Stage | Status | Implemented and remaining |
+| Stage | Implementation | Remaining verification or scope |
 |---|---|---|
-| 1 Indian knowledge | Partial | 80 distinct Indian recipes including existing recipes, across multiple regions; 270 still required. More regional review, metadata, images, and human cooking validation required. |
-| 2 Around the World | Partial | 36 distinct international recipes; 114 still required. Cuisine filtering; broader regional and substitution review required. |
-| 3 Ingredient intelligence | Partial | Canonical names/aliases, quantity allocation across lots, compatible units, raw vs cooked distinction, purchase-brand cleanup. Broader regional alias coverage and OCR corpus needed. |
-| 4 Nutrition | Partial | 67 sourced USDA records, deterministic scaling, coverage indicators, provenance, unknown values omitted. IFCT source permission/data, wider nutrient coverage, cooking retention/yields and independent expert validation outstanding. |
-| 5 Thali | Implemented core | Regional starting plates, configurable dishes, aggregated amounts, shopping/planning, nutrition. Richer personalization and regional validation outstanding. |
-| 6 Aaj Kya Banaye | Implemented core | Quantity-aware pantry match, expiry-aware recommendations, filters and explanations. More ranking preference signals and evaluation needed. |
-| 7 Dietary preferences | Partial | Local scoped preferences, allergy exclusions, diet filters, household serving size, nutrition visibility, measures. Individual household profiles, cloud sync and audited allergen coverage outstanding. |
-| 8 Second Serve | Implemented core | Recorded chilled storage/time required, conservative eligibility, no unknown/expired reuse. Better leftover lifecycle and additional food safety review needed. |
-| 9 Shopping/cost | Implemented core | Missing amounts, compatible units, existing purchase prices and INR-only estimates, merges, shopping list. Merchant price integrations and full package costing outstanding. |
-| 10 Weekly planner | Implemented core | Preview and explicitly confirm empty-slot plan, sequential stock reservation; retains existing planner. Richer meal diversity and full synchronization testing outstanding. |
-| 11 Hinglish Copilot | Partial | Local pantry-grounded cooking suggestions, recipe links and common Hinglish intents. Expanded server-side catalogue, broader language evaluation and remote AI validation outstanding. |
-| 12 Kitchen UI | Partial | Existing HAVEN shell/brand retained; Indian-first tabs, search, cards, recipe detail, save, checklist, cooking mode, timer, voice, responsive and offline shell. Individual dish images, remaining UX refinements and device QA outstanding. |
-| 13 Nutrition overview | Partial | Planned and explicitly consumed records separated with coverage; local history. Longitudinal, cloud-synced and richer nutrient views outstanding. |
-| 14 Data/offline/performance | Partial | No destructive migration; lazy loaded recipe screen, optimized illustrations and offline caching. New local preferences/history are scoped but not synchronized; cloud cooking uses guarded per-batch updates, not an atomic transaction. |
-| 15 QA | Partial | 31 frontend tests, 39 existing backend tests, isolated household DB policy test, TypeScript and production build passed. Full catalogue target intentionally fails; hosted authentication, real household/device QA and expert nutrition/recipe review outstanding. |
-| 16 Docs/release | Partial | Methodology, sources, architecture and release notes provided. Review branch only; production deployment remains blocked pending completion and hosted verification. |
+| 1 Indian culinary engine | 357 Indian recipes, state/region filters and stable IDs, metadata, categories including desserts, drinks, pickles, snacks, meat and seafood. | Independent cultural/culinary editorial and kitchen validation, more precise alternative names and dish-specific metadata. |
+| 2 Around the World | 150 global recipes, cuisine search, dietary/category filtering and selected adaptation labels. | Culinary review of authenticity and substitutions. |
+| 3 Ingredient intelligence | 684 exported canonical aliases, quantity/unit matching, batch allocation, explicit raw/cooked distinction, receipt brand cleanup. | Wider multilingual OCR and product/package corpus, more ingredient-specific densities. |
+| 4 Nutrition | 142 USDA reference records, deterministic totals, serving/portion scale, provenance and missing-value handling. | Authorized IFCT data, broader composition/weight coverage, measured cooking yield/retention, nutrition expert review. |
+| 5 Thali | Ten customizable regional collections, ingredient aggregation, nutrition, price, estimated parallel lower/serial upper time, planner and shopping. | Real equipment-aware preparation scheduling and human recipe review. |
+| 6 Recommendations | Indian-first pantry/quantity/expiry matching, modes, recent and saved ranking, skill/equipment/spice and cuisine filters, reasons. | Ranking quality and preference calibration, broader optional ingredient and substitution allocation. |
+| 7 Preferences | Visible All/Vegetarian/Vegan/Non-veg filters; category controls; household diet preferences, individual account/household-scoped sync, allergies, exclusions, measures, skill, equipment, budget, spice and cuisines. | Hosted cross-device sync and household-member review; dietary/allergen label audit. |
+| 8 Second Serve | Verified chilled storage and preparation time required, conservative limits, cooked-batch matching, rice/dal/roti/vegetables/chickpea recipes and consumption logging. | Real storage lifecycle and human safety review. |
+| 9 Shopping and cost | Missing quantities, compatible merges, recorded INR ingredient, per-serving, extra-ingredient, thali and week estimates with coverage; package purchase cost distinction. | Full-package costing if package sizes/price history are actually available; hosted concurrent writes verification. |
+| 10 Meal planner | Empty-slot draft with sequential reservations, cuisine choice, planned nutrition, drag/drop and select-based move/repeat, move undo, batch-prep notes. | Hosted multi-user planner and actual-consumption workflow validation; richer batch cooking schedules. |
+| 11 Hinglish Copilot | Local common Hinglish intents, pantry recipe links, leftover safety, thali nutrition from known plan, planner navigation, no paid API requirement, same expanded server catalogue. | Broader multilingual intent test corpus and remote optional AI grounding review. |
+| 12 Premium Kitchen UI | Existing HAVEN shell; responsive primary Kitchen sections, category illustrations, card/search/filters, detail, checklist, saving, cooking timer/voice/wake lock/resume. | Dish-specific photographs not claimed; physical device and assistive technology tests. |
+| 13 Nutrition overview | Planned vs explicitly logged consumed amounts, daily planned and weekly aggregates with coverage, ingredient breakdown and hide control. | Wider longitudinal/member-specific summaries and reviewed nutrient coverage. |
+| 14 Database/offline/performance | Additive migration 006 provides per-user household RLS, versioned sync and conflicts, atomic/idempotent cooking. Optimized category art and offline shell. | Migration has been verified in an isolated fixture, NOT deployed to a hosted staging database; hosted offline/reconnection and concurrent-device validation required. |
+| 15 QA | 33 frontend tests, 42 backend tests, mandatory catalogue count/metadata/content checks, isolated DB tests, TypeScript/build, light/dark axe checks, mobile/desktop guest and kitchen flows including diet/category, planner move/undo, Copilot and offline. | Full hosted identity and two-device testing; human cooking, nutrition and allergen review. |
+| 16 Docs/release | Methodology, source attribution, architecture, changelog and release checklist; GitHub draft branch. | Staging deployment and acceptance approval; production release remains blocked. |
 
-Release blockers: full 350/150 catalogue, human recipe/nutrition verification and wider coverage, backend catalogue parity, hosted device/auth and household synchronization verification, and the outstanding scope above. No production deployment or live database changes during this upgrade.
+## Release gate
+Automated count gate and local technical test suite pass. Do not promote the production Vercel alias, apply migration 006 to production or deploy the backend until the staging project is confirmed, hosted authentication and two-device synchronization are verified, and the nutrition/allergen/recipe editorial review is accepted. The Vercel preview is for review; it must not be used to test against real household data. Do not invent missing nutrient data or treat a structural test as cooking verification.

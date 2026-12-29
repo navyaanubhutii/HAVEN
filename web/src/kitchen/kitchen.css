@@ -11,3 +11,5 @@
 @media(max-width:480px){.k-hero{flex-wrap:wrap}.k-hero-photo{width:100%;max-width:none;aspect-ratio:16/9}.k-hero svg{display:none}}
 
 .k-cooking>.k-line:first-child{padding-right:42px}
+.k-recipe-title-art,.k-detail-intro{display:flex;align-items:flex-start;gap:12px;justify-content:space-between}.k-art{display:block;width:76px;aspect-ratio:1/1;flex-shrink:0;border-radius:12px;background-image:url('/kitchen/categories.webp');background-size:300% 300%;background-repeat:no-repeat;background-position:50% 0%}.k-art.meat{background-position:0 0}.k-art.veg{background-position:50% 0}.k-art.breakfast{background-position:100% 0}.k-art.sweet{background-position:0 50%}.k-art.snack{background-position:50% 50%}.k-art.drink{background-position:100% 50%}.k-art.world-meat{background-position:0 100%}.k-art.world-veg{background-position:50% 100%}.k-art.world-sweet{background-position:100% 100%}.k-detail-intro .k-art{width:112px}.k-detail-intro h1{padding-right:0}.k-detail-intro{padding-right:32px}
+@media(max-width:480px){.k-detail-intro .k-art{width:82px}.k-detail-intro h1{font-size:25px}.k-recipe-title-art{gap:10px}}

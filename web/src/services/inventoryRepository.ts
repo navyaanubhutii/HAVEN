@@ -525,3 +525,13 @@ export async function logCloudWasteEvent(params: {
     loggedAt: row.logged_at,
   };
 }
+
+/** Atomic confirmation with server-side membership and stale batch checks. */
+export async function commitKitchenCooking(householdId:string, requestId:string, allocations:{batch:InventoryItem;quantity:number}[]){
+ if(!supabase)throw new Error('Cloud is unavailable.');
+ const {error}=await supabase.rpc('commit_kitchen_cooking',{
+   p_household_id:householdId,p_request_id:requestId,
+   p_allocations:allocations.filter(a=>Math.trunc(a.quantity*1000)>0).map(({batch,quantity})=>({id:batch.id,name:batch.name,unit:batch.unit,quantity:Math.trunc(quantity*1000)/1000,expected_quantity:batch.quantity,expiry_date:batch.expiryDate})),
+ });
+ if(error)throw new Error(error.message);
+}

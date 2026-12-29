@@ -2,8 +2,8 @@ import type {Recipe,RecipeIngredient,MealPlanItem,InventoryItem,DayOfWeek,MealSl
 import {canonicalIngredient,baseQuantity,defaultMeasures,Measures,isCookedIngredient} from './ingredients';
 import {allocateIngredients} from './availability';
 import {computeDaysAndStatus} from '../services/store';
-export interface KitchenPreferences {dietary:string[];allergies:string[];exclusions:string;hideNutrition:boolean;measures:Measures;maxTime:number}
-export const initialPreferences:KitchenPreferences={dietary:[],allergies:[],exclusions:'',hideNutrition:false,measures:defaultMeasures,maxTime:120};
+export interface KitchenPreferences {dietary:string[];allergies:string[];exclusions:string;hideNutrition:boolean;measures:Measures;maxTime:number;skill?:'Any'|'easy'|'intermediate'|'advanced';equipment?:string[];cuisines?:string[];spice?:'Any'|'Mild'|'Medium'|'Hot';budget?:'Any'|'budget'|'balanced'|'premium'}
+export const initialPreferences:KitchenPreferences={dietary:[],allergies:[],exclusions:'',hideNutrition:false,measures:defaultMeasures,maxTime:120,skill:'Any',equipment:[],cuisines:[],spice:'Any',budget:'Any'};
 export const thaliTemplates:Record<string,string[]> = {
  'Karnataka':['kitchen-steamed-rice','kitchen-homestyle-sambar','kitchen-cabbage-palya','kitchen-kosambari','kitchen-cucumber-raita'],
  'Bengali':['kitchen-steamed-rice','kitchen-aloo-posto','kitchen-shorshe-maach'],
@@ -30,7 +30,7 @@ export function makeThali(recipes:Recipe[],inventory:InventoryItem[],servings:nu
  const m=allocateIngredients(requiredIngredients,inventory,measures,verifiedCookedIds);
  const prep=recipes.reduce((sum,r)=>sum+r.prepTimeMins,0);
  const cook=recipes.reduce((sum,r)=>sum+(r.cookTimeMins||0),0);
- return {id:'thali-'+recipes.map(r=>r.id).join('+').slice(0,100),title:('Thali: '+recipes.map(r=>r.title).join(' + ')).slice(0,250),description:'Custom thali; time is a sequential upper estimate.',cuisine:'Indian',category:'Thali',mealSlots:['lunch','dinner'],servings,prepTimeMins:prep,cookTimeMins:cook,totalTimeMins:prep+cook,dietaryType:'Mixed dishes',primaryTargetIngredient:'',requiredIngredients,usedIngredients:m.used,missingIngredients:m.missing,instructions:recipes.flatMap(r=>[r.title,...r.instructions]),allergyWarnings:[...new Set(recipes.flatMap(r=>r.allergyWarnings||[]))],pantryUtilizationPct:Math.round(m.full.length/Math.max(1,requiredIngredients.filter(i=>canonicalIngredient(i.name)!=='water').length)*100),wasteReductionScore:0};
+ return {id:'thali-'+recipes.map(r=>r.id).join('+').slice(0,100),title:('Thali: '+recipes.map(r=>r.title).join(' + ')).slice(0,250),description:'Custom thali; time range is an estimate. Parallel preparation requires enough equipment and safe attention.',cuisine:'Indian',category:'Thali',mealSlots:['lunch','dinner'],servings,prepTimeMins:prep,cookTimeMins:cook,totalTimeMins:prep+cook,restingTimeMins:Math.max(0,...recipes.map(r=>r.restingTimeMins||0)),dietaryType:'Mixed dishes',primaryTargetIngredient:'',requiredIngredients,usedIngredients:m.used,missingIngredients:m.missing,instructions:recipes.flatMap(r=>[r.title,...r.instructions]),allergyWarnings:[...new Set(recipes.flatMap(r=>r.allergyWarnings||[]))],pantryUtilizationPct:Math.round(m.full.length/Math.max(1,requiredIngredients.filter(i=>canonicalIngredient(i.name)!=='water').length)*100),wasteReductionScore:0};
 }
 export function plannedIngredients(items:MealPlanItem[]):RecipeIngredient[]{
  return items.flatMap(m=>m.ingredients.map(i=>{const n=i.numericQuantity*m.servings/(m.baseServings||m.servings||1);return {name:i.name,quantity:`${n} ${i.unit}`,numericQuantity:n,unit:i.unit};}));

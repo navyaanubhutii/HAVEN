@@ -47,7 +47,15 @@ class ScanTests(unittest.TestCase):
     def test_image_does_not_fake_ocr(self):
         response = asyncio.run(process_scan_file(FakeUpload(b"fakepng", "photo.png", "image/png"), "receipt"))
         self.assertFalse(response["success"])
-        self.assertEqual(response["method"], "ocr_unavailable")
+        self.assertEqual(response["method"], "ocr_failed")
+
+    def test_ocr_output_is_parsed(self):
+        from unittest.mock import patch
+        with patch("receipt_ocr.read_receipt_image", return_value="Organic Spinach 40.00"):
+            response = asyncio.run(process_scan_file(FakeUpload(b"image", "photo.png", "image/png"), "receipt"))
+        self.assertTrue(response["success"])
+        self.assertEqual(response["method"], "local_tesseract_ocr")
+        self.assertEqual(response["detected_items"][0]["name"], "Organic Spinach")
 
     def test_text_file_is_parsed(self):
         response = asyncio.run(process_scan_file(FakeUpload(b"Whole Wheat Bread 45.00"), "receipt"))

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 
 from expiry_engine import calculate_item_status, compute_pantry_health, estimate_expiry_days
-from vision_service import simulate_scan_extraction, extract_items_from_receipt_text
+from scan_service import process_scan_file
 from recipe_engine import generate_recipe_suggestions
 from insights_engine import calculate_insights_summary
 
@@ -19,8 +19,8 @@ app = FastAPI(
 # CORS Middleware setup
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=[origin.strip() for origin in os.getenv("HAVEN_ALLOWED_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",") if origin.strip()],
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -79,29 +79,7 @@ async def api_scan_extract(
     Processes receipt or product scan image into structured JSON items.
     Accepts multipart image/file upload for future OCR vision integration.
     """
-    raw_ocr_text = ""
-    if file:
-        try:
-            content = await file.read()
-            raw_ocr_text = content.decode("utf-8", errors="ignore")
-            if len(raw_ocr_text.strip()) > 10:
-                extracted = extract_items_from_receipt_text(raw_ocr_text)
-                return {
-                    "success": True,
-                    "scan_type": scan_type,
-                    "detected_items": extracted,
-                    "method": "file_ocr_parser"
-                }
-        except Exception:
-            pass
-
-    detected = simulate_scan_extraction(scan_type or "receipt")
-    return {
-        "success": True,
-        "scan_type": scan_type,
-        "detected_items": detected,
-        "method": "simulated_ocr_dev_mode"
-    }
+    return await process_scan_file(file, scan_type)
 
 @app.post("/api/recipes/suggest")
 def api_suggest_recipes(req: PantryHealthRequestModel):

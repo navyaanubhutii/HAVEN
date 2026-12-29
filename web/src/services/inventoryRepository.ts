@@ -298,24 +298,16 @@ export async function deleteCloudInventoryItem(householdId: string, itemId: stri
 }
 
 export async function updateCloudInventoryQuantity(
-  householdId: string,
-  itemId: string,
-  newQuantity: number
-): Promise<void> {
-  if (!supabase) throw new Error('Supabase client is not configured.');
-  if (newQuantity <= 0) {
-    await deleteCloudInventoryItem(householdId, itemId);
-    return;
-  }
-  const { error } = await supabase
-    .from('inventory_items')
-    .update({ quantity: Math.round(newQuantity * 1000) / 1000 })
-    .eq('id', itemId)
-    .eq('household_id', householdId);
-
-  if (error) {
-    throw new Error(error.message || 'Failed to update item quantity in cloud pantry.');
-  }
+  householdId:string,itemId:string,newQuantity:number,expected?:{quantity:number;remainingPrice?:number}
+):Promise<void>{
+  if(!supabase)throw new Error('Supabase client is not configured.');
+  if(!expected&&newQuantity<=0){await deleteCloudInventoryItem(householdId,itemId);return;}
+  const table=supabase.from('inventory_items');
+  const payload={quantity:Math.round(newQuantity*1000)/1000,...(expected?.remainingPrice!==undefined?{total_price:expected.remainingPrice}: {})};
+  let q=(newQuantity<=0?table.delete():table.update(payload)).eq('id',itemId).eq('household_id',householdId);
+  if(expected)q=q.eq('quantity',expected.quantity);
+  const {data,error}=await q.select('id');
+  if(error||!data?.length)throw new Error(error?.message||'Pantry batch changed. Refresh before logging cooking.');
 }
 
 export async function commitCloudScanOperations(params: {
@@ -532,4 +524,14 @@ export async function logCloudWasteEvent(params: {
     actionType: row.action_type,
     loggedAt: row.logged_at,
   };
+}
+
+/** Atomic confirmation with server-side membership and stale batch checks. */
+export async function commitKitchenCooking(householdId:string, requestId:string, allocations:{batch:InventoryItem;quantity:number}[]){
+ if(!supabase)throw new Error('Cloud is unavailable.');
+ const {error}=await supabase.rpc('commit_kitchen_cooking',{
+   p_household_id:householdId,p_request_id:requestId,
+   p_allocations:allocations.filter(a=>Math.trunc(a.quantity*1000)>0).map(({batch,quantity})=>({id:batch.id,name:batch.name,unit:batch.unit,quantity:Math.trunc(quantity*1000)/1000,expected_quantity:batch.quantity,expiry_date:batch.expiryDate})),
+ });
+ if(error)throw new Error(error.message);
 }

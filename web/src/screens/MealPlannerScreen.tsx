@@ -1,3 +1,5 @@
+import {reserveInventory,plannedIngredients} from '../kitchen/workspace';
+import {estimateRecipeCost,calculateNutrition} from '../kitchen/nutrition';
 import React, { useMemo, useState } from 'react';
 import {
   Calendar,
@@ -17,14 +19,16 @@ import {
   MealSlot,
   ShoppingItem,
 } from '../types';
-import { CURATED_RECIPES, computeMealPlanShoppingDiff } from '../services/intelligenceEngine';
+import { CURATED_RECIPES, computeMealPlanShoppingDiff, recommendRecipes, RecipeRecommendationOptions } from '../services/intelligenceEngine';
 
 interface MealPlannerScreenProps {
   mealPlanItems: MealPlanItem[];
   inventory: InventoryItem[];
   shoppingList: ShoppingItem[];
+  preferences?:RecipeRecommendationOptions;
   onAddMeal: (item: Omit<MealPlanItem, 'id'>) => Promise<void> | void;
   onUpdateMealServings: (id: string, servings: number) => Promise<void> | void;
+  onMoveMeal?: (id:string,day:DayOfWeek,slot:MealSlot)=>void|Promise<void>;
   onDeleteMeal: (id: string) => Promise<void> | void;
   onAddShoppingItems: (
     items: Omit<ShoppingItem, 'id' | 'isCompleted'>[]
@@ -52,9 +56,11 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
   mealPlanItems,
   inventory,
   shoppingList,
+  preferences,
   onAddMeal,
   onUpdateMealServings,
   onDeleteMeal,
+  onMoveMeal,
   onAddShoppingItems,
 }) => {
   const [selectedDay, setSelectedDay] = useState<DayOfWeek>('monday');
@@ -65,6 +71,26 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
   const [diffPreview, setDiffPreview] = useState<MealPlanShoppingDiff | null>(null);
   const [isApplyingShop, setIsApplyingShop] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [suggested,setSuggested]=useState<Omit<MealPlanItem,'id'>[]|null>(null);
+  const [applyingPlan,setApplyingPlan]=useState(false);
+  const [moveMeal,setMoveMeal]=useState<MealPlanItem|null>(null),[moveDay,setMoveDay]=useState<DayOfWeek>('monday'),[moveSlot,setMoveSlot]=useState<MealSlot>('dinner'),[undoMove,setUndoMove]=useState<MealPlanItem|null>(null);
+  const [weekCuisine,setWeekCuisine]=useState('Indian');
+  const move=async(id:string,day:DayOfWeek,slot:MealSlot)=>{const prev=mealPlanItems.find(m=>m.id===id);if(!prev||!onMoveMeal)return;try{await onMoveMeal(id,day,slot);setUndoMove(prev);setFeedback('Moved '+prev.recipeTitle+' to '+day+' '+slot+'.');}catch(e){setFeedback('Move failed; reconnect or try again.');}};
+  const previewWeek=()=>{
+    let stock=reserveInventory(inventory,plannedIngredients(mealPlanItems));
+    const draft:Omit<MealPlanItem,'id'>[]=[];
+    const seen=new Set(mealPlanItems.map(m=>m.recipeId));
+    for(const day of DAYS)for(const slot of SLOTS){
+      if(mealPlanItems.some(m=>m.dayOfWeek===day.key&&m.mealSlot===slot.key))continue;
+      const choices=recommendRecipes(stock,{...preferences,browseAll:true}).filter(r=>(weekCuisine==='Mixed'||(weekCuisine==='Indian'?r.cuisine==='Indian':r.cuisine!=='Indian'))&&r.mealSlots?.includes(slot.key));
+      const chosen=choices.find(r=>!seen.has(r.id))||choices[0];if(!chosen)continue;
+      seen.add(chosen.id);
+      draft.push({dayOfWeek:day.key,mealSlot:slot.key,recipeId:chosen.id,recipeTitle:chosen.title,servings:chosen.servings||2,baseServings:chosen.servings||2,ingredients:(chosen.requiredIngredients||[]).map(i=>({name:i.name,numericQuantity:i.numericQuantity||0,unit:i.unit||'pcs'}))});
+      stock=reserveInventory(stock,chosen.requiredIngredients||[]);
+    }
+    setSuggested(draft);
+  };
+
 
   const dayMeals = useMemo(
     () => mealPlanItems.filter((m) => m.dayOfWeek === selectedDay),
@@ -153,13 +179,23 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
         </button>
       </div>
 
+      <section className="glass-panel p-4 rounded-2xl space-y-3">
+        <h2 className="font-bold">Plan with your pantry</h2>
+        <p className="text-xs">Preview Indian-first suggestions for empty slots. Pantry quantities are reserved in the preview, never deducted until cooking is confirmed.</p>
+        <label className="block text-xs">Weekly cuisine <select className="border rounded-lg p-2 bg-white dark:bg-slate-900" value={weekCuisine} onChange={e=>setWeekCuisine(e.target.value)}>{["Indian","International","Mixed"].map(c=><option key={c}>{c}</option>)}</select></label><button className="px-4 py-2 rounded-xl bg-haven-600 text-white text-xs font-semibold" onClick={previewWeek}>Suggest weekly plan</button>
+        {suggested&&<div className="space-y-2"><h3 className="font-bold">Preview · {suggested.length} new meals</h3><div className="max-h-64 overflow-y-auto space-y-2">{suggested.map((m,i)=><p className="text-xs capitalize" key={i}>{m.dayOfWeek} · {m.mealSlot} — {m.recipeTitle} · {m.servings} servings</p>)}</div>
+        <p className="text-xs">{computeMealPlanShoppingDiff([...mealPlanItems,...suggested.map((m,i)=>({...m,id:'draft-'+i}))],inventory,shoppingList).toAdd.length} remaining grocery lines after combining all planned meals.</p>
+        <div className="flex gap-2"><button className="px-4 py-2 rounded-xl bg-haven-600 text-white text-xs font-semibold" disabled={applyingPlan||!suggested.length} onClick={async()=>{setApplyingPlan(true);let count=0;try{for(const meal of suggested){await onAddMeal(meal);count++;}setFeedback('Added '+count+' planned meals.');setSuggested(null);}catch{setFeedback('Saved '+count+' meals before an error. Check the planner before retrying.');setSuggested(null);}finally{setApplyingPlan(false);}}}>Confirm weekly plan</button><button disabled={applyingPlan} className="px-4 py-2 rounded-xl border text-xs" onClick={()=>setSuggested(null)}>Cancel preview</button></div></div>}
+        {mealPlanItems.length>0&&(()=>{const cost=estimateRecipeCost(plannedIngredients(mealPlanItems),inventory);return <p className="text-xs">{cost.total===null?'Weekly price estimate unavailable.':(cost.covered===cost.totalIngredients?'Estimated':'Partial estimate')+' ₹'+cost.total.toFixed(2)+' · '+cost.covered+'/'+cost.totalIngredients+' ingredient lines priced.'}</p>})()}
+      </section>
+      {mealPlanItems.length>0&&<section className="glass-panel p-4 rounded-2xl"><h3 className="font-bold">Planned nutrition</h3><p className="text-xs mt-1">{(()=>{const n=calculateNutrition(plannedIngredients(mealPlanItems),1);return n.totals.kcal===undefined?'Energy data unavailable.':(n.complete?'Estimated':'Partial estimate')+' '+Math.round(n.totals.kcal)+' kcal for all planned portions · '+n.covered+'/'+n.totalIngredients+' ingredient lines covered.';})()} Planned, not consumed. See Kitchen Nutrition Overview for explicitly logged meals.</p></section>}
       {feedback && (
         <div
           role="status"
           className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2"
         >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{feedback}</span>
+          <span>{feedback}</span>{undoMove&&onMoveMeal&&<button className="font-bold underline" onClick={async()=>{await onMoveMeal(undoMove.id,undoMove.dayOfWeek,undoMove.mealSlot);setUndoMove(null);setFeedback("Move undone.");}}>Undo move</button>}
         </div>
       )}
 
@@ -186,9 +222,10 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
               const meals = mealPlanItems.filter(m=>m.dayOfWeek===day.key && m.mealSlot===slot.key);
               return <button key={slot.key} className="rounded-lg bg-emerald-100 text-emerald-950 text-left break-words p-2 hover:bg-lime-100"
                 aria-label={day.label+' '+slot.label+' '+(meals.map(m=>m.recipeTitle).join(', ')||'Add meal')}
+                onDragOver={e=>{if(onMoveMeal)e.preventDefault();}} onDrop={e=>{e.preventDefault();const id=e.dataTransfer.getData('text/plain');void move(id,day.key,slot.key);}}
                 onClick={()=>{setSelectedDay(day.key); if(!meals.length){setAddingSlot(slot.key);setServingsInput(2);}else document.getElementById('day-view')?.scrollIntoView({block:'center'});}}>
                 <span className="block font-medium">{slot.label}</span>
-                {meals.map(m=><span className="block mt-1" key={m.id}>{m.recipeTitle} · {m.servings} servings</span>)}
+                {meals.map(m=><span className="block mt-1" key={m.id} draggable={!!onMoveMeal} onDragStart={e=>{e.dataTransfer.setData("text/plain",m.id);e.stopPropagation();}}>{m.recipeTitle} · {m.servings} servings</span>)}
                 {!meals.length && <span>+ Add</span>}
               </button>;
             })}
@@ -265,7 +302,7 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
                         <div className="font-bold text-sm text-slate-900 dark:text-white">
                           {meal.recipeTitle}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <button className="text-xs font-semibold underline text-haven-700 dark:text-haven-300" onClick={()=>{setMoveMeal(meal);setMoveDay(meal.dayOfWeek);setMoveSlot(meal.mealSlot);}}>Move or repeat</button><div className="text-[11px] text-slate-500 mt-0.5">
                           {meal.ingredients.length > 0
                             ? `${meal.ingredients.length} tracked ingredients`
                             : 'Custom meal'}
@@ -314,6 +351,7 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
         })}
       </div>
 
+      {moveMeal&&<section aria-label="Move or repeat planned meal" className="glass-panel rounded-2xl p-4 space-y-3"><h3 className="font-bold">Move or repeat {moveMeal.recipeTitle}</h3><label className="block text-xs">Destination day<select value={moveDay} className="border rounded-lg p-2 bg-white dark:bg-slate-900 ml-2" onChange={e=>setMoveDay(e.target.value as DayOfWeek)}>{DAYS.map(d=><option key={d.key} value={d.key}>{d.label}</option>)}</select></label><label className="block text-xs">Destination meal<select value={moveSlot} className="border rounded-lg p-2 bg-white dark:bg-slate-900 ml-2" onChange={e=>setMoveSlot(e.target.value as MealSlot)}>{SLOTS.map(d=><option key={d.key} value={d.key}>{d.label}</option>)}</select></label><div className="flex gap-2 flex-wrap"><button disabled={!onMoveMeal} className="rounded-xl bg-haven-600 text-white p-2 text-xs" onClick={async()=>{await move(moveMeal.id,moveDay,moveSlot);setMoveMeal(null);}}>Move meal</button><button className="rounded-xl border p-2 text-xs" onClick={async()=>{const {id,...item}=moveMeal;try{await onAddMeal({...item,dayOfWeek:moveDay,mealSlot:moveSlot,notes:item.notes||'Repeat / batch-prep plan; confirm actual cooking separately.'});setFeedback('Added repeat meal.');setMoveMeal(null);}catch{setFeedback('Repeat failed; check connection.');}}}>Repeat meal</button><button className="rounded-xl border p-2 text-xs" onClick={()=>setMoveMeal(null)}>Cancel</button></div></section>}
       {/* Add Meal Modal */}
       {addingSlot && (
         <div

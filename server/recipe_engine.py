@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json, re, unicodedata
+from pathlib import Path
 from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -46,376 +48,36 @@ def _format_qty(qty: float, unit: str) -> str:
     return f"{clean} {unit}".strip()
 
 
-CURATED_RECIPES: List[Dict[str, Any]] = [
-    {
-        "id": "recipe-palak-paneer",
-        "title": "Homestyle Palak Paneer",
-        "description": "Velvety spiced spinach gravy with soft paneer cubes, ideal for rescuing fresh greens and dairy.",
-        "cuisine": "Indian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Vegetarian",
-        "dietary_tags": ["Vegetarian", "Gluten-Free"],
-        "allergens": ["dairy"],
-        "prep_time_mins": 15,
-        "cook_time_mins": 20,
-        "servings": 3,
-        "budget_tier": "balanced",
-        "primary_target_ingredient": "spinach",
-        "ingredients": [
-            {"name": "Spinach", "aliases": ["palak", "baby spinach"], "quantity": 250, "unit": "g"},
-            {"name": "Paneer", "aliases": ["cottage cheese"], "quantity": 200, "unit": "g"},
-            {"name": "Tomatoes", "aliases": ["tomato"], "quantity": 150, "unit": "g"},
-            {"name": "Garlic", "aliases": ["garlic cloves"], "quantity": 15, "unit": "g"},
-            {"name": "Cumin", "aliases": ["jeera"], "quantity": 1, "unit": "tsp"},
-        ],
-        "substitutions": [
-            {"ingredient": "Paneer", "alternative": "Firm tofu (for a dairy-free option)"},
-            {"ingredient": "Spinach", "alternative": "Methi or mustard greens"},
-        ],
-        "instructions": [
-            "Blanch washed spinach leaves in boiling water for 2 minutes, then blend into a smooth puree.",
-            "Sauté cumin and minced garlic in a pan, then cook chopped tomatoes until soft.",
-            "Stir in the spinach puree with turmeric and salt, simmering gently for 5 minutes.",
-            "Fold in paneer cubes and simmer for 3 minutes before serving with roti or rice.",
-        ],
-    },
-    {
-        "id": "recipe-dal-tadka",
-        "title": "Yellow Dal Tadka",
-        "description": "Comforting tempered toor/moong dal with garlic, cumin, and tomatoes.",
-        "cuisine": "Indian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Vegan",
-        "dietary_tags": ["Vegan", "Vegetarian", "Gluten-Free", "Jain"],
-        "allergens": [],
-        "prep_time_mins": 10,
-        "cook_time_mins": 20,
-        "servings": 3,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "dal",
-        "ingredients": [
-            {"name": "Dal", "aliases": ["toor dal", "moong dal", "lentils"], "quantity": 200, "unit": "g"},
-            {"name": "Tomatoes", "aliases": ["tomato"], "quantity": 120, "unit": "g"},
-            {"name": "Garlic", "aliases": ["garlic cloves"], "quantity": 10, "unit": "g"},
-            {"name": "Turmeric", "aliases": ["haldi"], "quantity": 0.5, "unit": "tsp"},
-            {"name": "Cumin", "aliases": ["jeera"], "quantity": 1, "unit": "tsp"},
-        ],
-        "substitutions": [
-            {"ingredient": "Toor Dal", "alternative": "Yellow moong dal or masoor dal"},
-        ],
-        "instructions": [
-            "Rinse dal thoroughly and pressure-cook with turmeric and water until soft.",
-            "Prepare a tempering of cumin seeds, garlic, and chopped tomatoes in oil or ghee.",
-            "Pour the tempering over the cooked dal, simmer 3 minutes, and serve with steamed rice.",
-        ],
-    },
-    {
-        "id": "recipe-veg-pulao",
-        "title": "Aromatic Vegetable Pulao",
-        "description": "One-pot basmati rice simmered with seasonal vegetables and whole spices.",
-        "cuisine": "Indian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Vegan",
-        "dietary_tags": ["Vegan", "Vegetarian", "Gluten-Free"],
-        "allergens": [],
-        "prep_time_mins": 15,
-        "cook_time_mins": 20,
-        "servings": 3,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "rice",
-        "ingredients": [
-            {"name": "Rice", "aliases": ["basmati rice", "sona masoori"], "quantity": 250, "unit": "g"},
-            {"name": "Tomatoes", "aliases": ["tomato"], "quantity": 100, "unit": "g"},
-            {"name": "Peas", "aliases": ["green peas", "matar"], "quantity": 100, "unit": "g"},
-            {"name": "Onions", "aliases": ["onion", "pyaz"], "quantity": 100, "unit": "g"},
-            {"name": "Cumin", "aliases": ["jeera"], "quantity": 1, "unit": "tsp"},
-        ],
-        "substitutions": [
-            {"ingredient": "Green Peas", "alternative": "Chopped carrots, beans, or potatoes"},
-        ],
-        "instructions": [
-            "Rinse and soak rice for 15 minutes.",
-            "Sauté cumin and sliced onions until golden, then add tomatoes and vegetables.",
-            "Stir in drained rice with 2x water, cover, and cook on low heat for 12 minutes.",
-        ],
-    },
-    {
-        "id": "recipe-masala-poha",
-        "title": "Kanda Batata Poha",
-        "description": "Light, quick flattened-rice breakfast tempered with mustard seeds, onions, and turmeric.",
-        "cuisine": "Indian",
-        "meal_slots": ["breakfast", "snacks"],
-        "dietary_type": "Vegan",
-        "dietary_tags": ["Vegan", "Vegetarian", "Gluten-Free"],
-        "allergens": ["peanuts"],
-        "prep_time_mins": 10,
-        "cook_time_mins": 10,
-        "servings": 2,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "poha",
-        "ingredients": [
-            {"name": "Poha", "aliases": ["flattened rice"], "quantity": 150, "unit": "g"},
-            {"name": "Onions", "aliases": ["onion"], "quantity": 80, "unit": "g"},
-            {"name": "Potatoes", "aliases": ["potato", "aloo"], "quantity": 100, "unit": "g"},
-            {"name": "Turmeric", "aliases": ["haldi"], "quantity": 0.5, "unit": "tsp"},
-            {"name": "Peanuts", "aliases": ["groundnut"], "quantity": 30, "unit": "g"},
-        ],
-        "substitutions": [
-            {"ingredient": "Peanuts", "alternative": "Omit peanuts or use roasted chana dal"},
-        ],
-        "instructions": [
-            "Rinse poha gently in a colander and set aside for 5 minutes.",
-            "Sauté peanuts, diced potatoes, and onions with turmeric until tender.",
-            "Fold in the poha, steam covered for 2 minutes, and finish with lemon juice.",
-        ],
-    },
-    {
-        "id": "recipe-curd-rice",
-        "title": "Classic South Indian Curd Rice",
-        "description": "Cooling probiotic rice bowl perfect for rescuing curd and milk before expiry.",
-        "cuisine": "Indian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Vegetarian",
-        "dietary_tags": ["Vegetarian", "Gluten-Free"],
-        "allergens": ["dairy"],
-        "prep_time_mins": 10,
-        "cook_time_mins": 5,
-        "servings": 2,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "curd",
-        "ingredients": [
-            {"name": "Curd", "aliases": ["dahi", "yogurt"], "quantity": 300, "unit": "g"},
-            {"name": "Rice", "aliases": ["cooked rice"], "quantity": 200, "unit": "g"},
-            {"name": "Milk", "aliases": ["toned milk"], "quantity": 50, "unit": "ml"},
-        ],
-        "substitutions": [
-            {"ingredient": "Milk", "alternative": "Use extra curd with a splash of water"},
-        ],
-        "instructions": [
-            "Mash warm cooked rice gently and let it cool slightly.",
-            "Stir in fresh curd, milk, and salt until creamy.",
-            "Top with a tempering of mustard seeds and curry leaves, then serve.",
-        ],
-    },
-    {
-        "id": "recipe-paneer-bhurji",
-        "title": "Quick Masala Paneer Bhurji",
-        "description": "Spiced scrambled paneer with tomatoes and onions — ready in 15 minutes.",
-        "cuisine": "Indian",
-        "meal_slots": ["breakfast", "lunch", "dinner"],
-        "dietary_type": "Vegetarian",
-        "dietary_tags": ["Vegetarian", "Gluten-Free"],
-        "allergens": ["dairy"],
-        "prep_time_mins": 5,
-        "cook_time_mins": 10,
-        "servings": 2,
-        "budget_tier": "balanced",
-        "primary_target_ingredient": "paneer",
-        "ingredients": [
-            {"name": "Paneer", "aliases": ["cottage cheese"], "quantity": 200, "unit": "g"},
-            {"name": "Tomatoes", "aliases": ["tomato"], "quantity": 100, "unit": "g"},
-            {"name": "Onions", "aliases": ["onion"], "quantity": 80, "unit": "g"},
-            {"name": "Turmeric", "aliases": ["haldi"], "quantity": 0.5, "unit": "tsp"},
-        ],
-        "substitutions": [
-            {"ingredient": "Paneer", "alternative": "Crumbled tofu or boiled eggs"},
-        ],
-        "instructions": [
-            "Sauté chopped onions and tomatoes with turmeric and cumin.",
-            "Crumble paneer directly into the pan and cook 4 minutes.",
-            "Serve hot with bread toast or chapati.",
-        ],
-    },
-    {
-        "id": "recipe-rajma-chawal",
-        "title": "Punjabi Rajma Chawal",
-        "description": "Slow-simmered red kidney beans in a rich tomato-garlic masala over steamed rice.",
-        "cuisine": "Indian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Vegan",
-        "dietary_tags": ["Vegan", "Vegetarian", "Gluten-Free"],
-        "allergens": [],
-        "prep_time_mins": 15,
-        "cook_time_mins": 30,
-        "servings": 4,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "rajma",
-        "ingredients": [
-            {"name": "Rajma", "aliases": ["kidney beans"], "quantity": 200, "unit": "g"},
-            {"name": "Rice", "aliases": ["basmati rice"], "quantity": 250, "unit": "g"},
-            {"name": "Tomatoes", "aliases": ["tomato"], "quantity": 200, "unit": "g"},
-            {"name": "Onions", "aliases": ["onion"], "quantity": 100, "unit": "g"},
-            {"name": "Garlic", "aliases": ["garlic cloves"], "quantity": 15, "unit": "g"},
-        ],
-        "substitutions": [
-            {"ingredient": "Rajma", "alternative": "Kabuli chana (chickpeas)"},
-        ],
-        "instructions": [
-            "Pressure-cook soaked rajma until tender.",
-            "Simmer onions, garlic, and pureed tomatoes into a thick masala.",
-            "Add cooked rajma with broth, simmer 10 minutes, and serve over rice.",
-        ],
-    },
-    {
-        "id": "recipe-egg-curry",
-        "title": "Homestyle Indian Egg Curry",
-        "description": "Boiled eggs simmered in a fragrant tomato, onion, and garlic gravy.",
-        "cuisine": "Indian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Non-Veg",
-        "dietary_tags": ["Non-Veg", "Gluten-Free"],
-        "allergens": ["egg"],
-        "prep_time_mins": 10,
-        "cook_time_mins": 20,
-        "servings": 2,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "eggs",
-        "ingredients": [
-            {"name": "Eggs", "aliases": ["egg", "brown eggs"], "quantity": 4, "unit": "pcs"},
-            {"name": "Tomatoes", "aliases": ["tomato"], "quantity": 150, "unit": "g"},
-            {"name": "Onions", "aliases": ["onion"], "quantity": 100, "unit": "g"},
-            {"name": "Garlic", "aliases": ["garlic cloves"], "quantity": 10, "unit": "g"},
-            {"name": "Turmeric", "aliases": ["haldi"], "quantity": 0.5, "unit": "tsp"},
-        ],
-        "substitutions": [
-            {"ingredient": "Eggs", "alternative": "Roasted paneer cubes or potatoes"},
-        ],
-        "instructions": [
-            "Boil and peel eggs, then lightly sear with a pinch of turmeric.",
-            "Cook sautéed onions, garlic, and tomatoes into a smooth spiced gravy.",
-            "Simmer eggs in the gravy for 5 minutes and serve with rice or roti.",
-        ],
-    },
-    {
-        "id": "recipe-chicken-tikka-bowl",
-        "title": "Spiced Chicken & Rice Bowl",
-        "description": "Pan-seared marinated chicken served over rice with curd-mint dressing.",
-        "cuisine": "Indian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Non-Veg",
-        "dietary_tags": ["Non-Veg", "Gluten-Free"],
-        "allergens": ["dairy"],
-        "prep_time_mins": 15,
-        "cook_time_mins": 20,
-        "servings": 2,
-        "budget_tier": "premium",
-        "primary_target_ingredient": "chicken",
-        "ingredients": [
-            {"name": "Chicken", "aliases": ["chicken breast", "chicken boneless"], "quantity": 300, "unit": "g"},
-            {"name": "Curd", "aliases": ["yogurt", "dahi"], "quantity": 100, "unit": "g"},
-            {"name": "Rice", "aliases": ["basmati rice"], "quantity": 180, "unit": "g"},
-            {"name": "Garlic", "aliases": ["garlic cloves"], "quantity": 10, "unit": "g"},
-        ],
-        "substitutions": [
-            {"ingredient": "Chicken", "alternative": "Paneer or soya chunks"},
-        ],
-        "instructions": [
-            "Marinate chicken in curd, garlic, turmeric, and spices for 15 minutes.",
-            "Sear in a hot skillet until cooked through and golden.",
-            "Serve over steamed rice.",
-        ],
-    },
-    {
-        "id": "recipe-spinach-pasta",
-        "title": "Creamy Garlic Spinach Pasta",
-        "description": "A 20-minute comfort pasta designed to use fresh spinach and milk before they expire.",
-        "cuisine": "Italian",
-        "meal_slots": ["lunch", "dinner"],
-        "dietary_type": "Vegetarian",
-        "dietary_tags": ["Vegetarian"],
-        "allergens": ["dairy", "gluten"],
-        "prep_time_mins": 10,
-        "cook_time_mins": 12,
-        "servings": 2,
-        "budget_tier": "balanced",
-        "primary_target_ingredient": "spinach",
-        "ingredients": [
-            {"name": "Spinach", "aliases": ["baby spinach", "palak"], "quantity": 100, "unit": "g"},
-            {"name": "Milk", "aliases": ["amul milk", "toned milk"], "quantity": 250, "unit": "ml"},
-            {"name": "Garlic", "aliases": ["garlic cloves"], "quantity": 15, "unit": "g"},
-            {"name": "Pasta", "aliases": ["spaghetti", "penne"], "quantity": 200, "unit": "g"},
-        ],
-        "substitutions": [
-            {"ingredient": "Pasta", "alternative": "Gluten-free rice pasta"},
-            {"ingredient": "Milk", "alternative": "Oat or soy milk"},
-        ],
-        "instructions": [
-            "Boil pasta in salted water until al dente (8-10 mins).",
-            "Sauté minced garlic in olive oil until fragrant, then wilt spinach leaves.",
-            "Pour in milk, simmer gently, and toss with cooked pasta and black pepper.",
-        ],
-    },
-    {
-        "id": "recipe-tomato-soup",
-        "title": "Roasted Tomato & Garlic Soup",
-        "description": "Rich, comforting soup that rescues ripe tomatoes and bread before they soften.",
-        "cuisine": "Continental",
-        "meal_slots": ["lunch", "dinner", "snacks"],
-        "dietary_type": "Vegan",
-        "dietary_tags": ["Vegan", "Vegetarian"],
-        "allergens": ["gluten"],
-        "prep_time_mins": 10,
-        "cook_time_mins": 20,
-        "servings": 2,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "tomatoes",
-        "ingredients": [
-            {"name": "Tomatoes", "aliases": ["hybrid tomatoes", "tomato"], "quantity": 400, "unit": "g"},
-            {"name": "Garlic", "aliases": ["garlic cloves"], "quantity": 20, "unit": "g"},
-            {"name": "Bread", "aliases": ["whole wheat bread"], "quantity": 2, "unit": "pcs"},
-        ],
-        "substitutions": [
-            {"ingredient": "Bread", "alternative": "Omit croutons for a gluten-free soup"},
-        ],
-        "instructions": [
-            "Simmer or roast halved tomatoes and garlic until soft.",
-            "Blend until smooth and season with black pepper and salt.",
-            "Serve warm with toasted bread cubes.",
-        ],
-    },
-    {
-        "id": "recipe-masala-omelette",
-        "title": "Indian Masala Omelette & Toast",
-        "description": "Protein-rich 10-minute breakfast using eggs, onions, tomatoes, and bread.",
-        "cuisine": "Indian",
-        "meal_slots": ["breakfast", "snacks"],
-        "dietary_type": "Non-Veg",
-        "dietary_tags": ["Non-Veg"],
-        "allergens": ["egg", "gluten"],
-        "prep_time_mins": 5,
-        "cook_time_mins": 5,
-        "servings": 1,
-        "budget_tier": "budget",
-        "primary_target_ingredient": "eggs",
-        "ingredients": [
-            {"name": "Eggs", "aliases": ["egg"], "quantity": 2, "unit": "pcs"},
-            {"name": "Onions", "aliases": ["onion"], "quantity": 40, "unit": "g"},
-            {"name": "Tomatoes", "aliases": ["tomato"], "quantity": 40, "unit": "g"},
-            {"name": "Bread", "aliases": ["whole wheat bread"], "quantity": 2, "unit": "pcs"},
-        ],
-        "substitutions": [
-            {"ingredient": "Bread", "alternative": "Serve with left-over roti or omit for gluten-free"},
-        ],
-        "instructions": [
-            "Whisk eggs with finely chopped onions, tomatoes, turmeric, and salt.",
-            "Cook in a lightly oiled skillet for 2-3 minutes per side.",
-            "Serve alongside toasted bread.",
-        ],
-    },
-]
+_DATA = Path(__file__).with_name("kitchen-data")
+CURATED_RECIPES = [r for f in sorted(_DATA.glob("recipes-*.json")) for r in json.loads(f.read_text(encoding="utf-8"))]
+ALIASES = json.loads((_DATA / "aliases.json").read_text(encoding="utf-8"))
+PORTIONS = json.loads((_DATA / "portions.json").read_text(encoding="utf-8"))
+if len(CURATED_RECIPES) < 500:
+    raise RuntimeError("Kitchen catalogue export missing or incomplete")
 
+def _canonical(name: str) -> str:
+    clean = unicodedata.normalize("NFKC", name).lower()
+    clean = re.sub(r"\b\d+(?:\.\d+)?\s*(?:kg|kgs|g|gm|gms|grams?|ml|l|ltr|litres?|packs?|pcs?)\b", " ", clean)
+    clean = re.sub(r"\b(?:fresh|organic|premium|classic|amul|aashirvaad|tata sampann|mtr)\b", " ", clean)
+    clean = "".join(c if c.isspace() or unicodedata.category(c)[0] in "LMN" else " " for c in clean)
+    clean = " ".join(clean.split())
+    return ALIASES.get(clean, clean)
 
 def _ingredient_matches_inventory(ing: Dict[str, Any], inv_name_norm: str) -> bool:
-    candidates = [normalize_product_name(ing["name"])] + [
-        normalize_product_name(alias) for alias in ing.get("aliases", [])
-    ]
-    for cand in candidates:
-        if not cand:
-            continue
-        if cand == inv_name_norm or cand in inv_name_norm or inv_name_norm in cand:
-            return True
-    return False
+    return _canonical(ing["name"]) == inv_name_norm
 
+def _convert(name, qty, from_unit, to_unit):
+    factors = {**UNIT_CONVERSIONS, "cup":("ml",240), "cups":("ml",240), "katori":("ml",150), "tsp":("ml",5), "tbsp":("ml",15), "piece":("pcs",1), "pieces":("pcs",1), "dozen":("pcs",12)}
+    u1,u2 = from_unit.lower(),to_unit.lower()
+    a,af=factors.get(u1,(u1,1))
+    b,bf=factors.get(u2,(u2,1))
+    if a == b:
+        return qty*af/bf
+    p=PORTIONS.get(_canonical(name),{})
+    density=p.get("cup",0)/240 or p.get("tbsp",0)/15 or p.get("tsp",0)/5 or p.get("L",0)/1000
+    if density and a=="ml" and b=="g":return qty*af*density/bf
+    if density and a=="g" and b=="ml":return qty*af/density/bf
+    return None
 
 def _detect_recipe_allergens(recipe: Dict[str, Any], declared_allergies: List[str]) -> List[str]:
     if not declared_allergies:
@@ -436,22 +98,20 @@ def _detect_recipe_allergens(recipe: Dict[str, Any], declared_allergies: List[st
 
 
 def _dietary_compatible(recipe: Dict[str, Any], dietary_prefs: List[str]) -> bool:
-    if not dietary_prefs:
-        return True
     prefs = {p.strip().lower() for p in dietary_prefs if p.strip()}
-    if not prefs or "non-veg" in prefs:
-        return True
-    tags = {t.lower() for t in recipe.get("dietary_tags", [])}
-    r_type = str(recipe.get("dietary_type", "")).lower()
-
-    if "vegan" in prefs and "vegan" not in tags and r_type != "vegan":
-        return False
-    if "vegetarian" in prefs and r_type == "non-veg":
-        return False
-    if "jain" in prefs and "jain" not in tags:
-        return False
-    if "gluten-free" in prefs and "gluten-free" not in tags:
-        return False
+    r_type = recipe.get("dietary_type","").lower()
+    allergens = recipe.get("allergens",[])
+    names = " ".join(_canonical(i["name"]) for i in recipe["ingredients"])
+    meat = re.search(r"\b(chicken|pork|lamb|beef|goat|mutton|duck|turkey|bacon|ham)\b",names)
+    seafood = "fish" in allergens or "shellfish" in allergens
+    if "vegan" in prefs and (r_type != "vegan" or set(allergens)&{"egg","dairy","fish","shellfish"}): return False
+    if "vegetarian" in prefs and (r_type == "non-veg" or "egg" in allergens): return False
+    if "eggetarian" in prefs and (meat or seafood or (r_type=="non-veg" and "egg" not in allergens)): return False
+    if "pescatarian" in prefs and meat: return False
+    if "jain" in prefs and (r_type == "non-veg" or "egg" in allergens or re.search(r"onion|garlic|ginger|potato|carrot|raw banana|beet|radish|shallot|tapioca|mushroom",names)):return False
+    if "no onion or garlic" in prefs and re.search(r"onion|garlic|shallot",names):return False
+    if "gluten-free" in prefs and _detect_recipe_allergens(recipe,["gluten"]):return False
+    if "dairy-free" in prefs and _detect_recipe_allergens(recipe,["dairy"]):return False
     return True
 
 
@@ -483,11 +143,11 @@ def generate_recipe_suggestions(
         exp_date = item.get("expiry_date") or item.get("expiryDate") or ""
         exp_src = item.get("expiry_source") or item.get("expirySource")
         st = calculate_item_status(exp_date, expiry_source=exp_src)
-        if st["status"] == "expired":
+        if st["status"] == "expired" or item.get("status") == "expired" or _canonical(str(item.get("name",""))).startswith("cooked "):
             continue
         usable_inventory.append({
             "name": str(item.get("name", "")).strip(),
-            "norm_name": normalize_product_name(str(item.get("name", ""))),
+            "norm_name": _canonical(str(item.get("name", ""))),
             "quantity": float(item.get("quantity") or 0),
             "unit": str(item.get("unit") or "pcs"),
             "status": st["status"],
@@ -518,6 +178,8 @@ def generate_recipe_suggestions(
         available_ingredients: List[Dict[str, Any]] = []
         missing_ingredients: List[Dict[str, Any]] = []
         expiring_used: List[str] = []
+        full_count=0
+        remaining_stock=[i["quantity"] for i in usable_inventory]
 
         for ing in rec["ingredients"]:
             scaled_qty = _scale_qty(float(ing["quantity"]), base_servings, target_servings)
@@ -530,30 +192,33 @@ def generate_recipe_suggestions(
             }
             required_ingredients.append(req_entry)
 
-            matched = [
-                inv for inv in usable_inventory
-                if _ingredient_matches_inventory(ing, inv["norm_name"]) and inv["quantity"] > 0
-            ]
-            if matched:
-                # Prefer most urgent non-expired batch first
-                matched.sort(key=lambda m: (m["days_remaining"] if m["days_remaining"] is not None else 999))
-                best = matched[0]
-                available_ingredients.append({
-                    **req_entry,
-                    "pantry_item": best["name"],
-                    "pantry_quantity": _format_qty(best["quantity"], best["unit"]),
-                    "status": best["status"],
-                })
-                if best["status"] in ("expiring_today", "use_soon"):
-                    expiring_used.append(best["name"])
-            else:
-                missing_ingredients.append(req_entry)
+            if _canonical(ing["name"])=="water":continue
+            remaining=scaled_qty
+            best=None
+            for idx in sorted(range(len(usable_inventory)),key=lambda k:usable_inventory[k]["days_remaining"] if usable_inventory[k]["days_remaining"] is not None else 999):
+                inv=usable_inventory[idx]
+                if not _ingredient_matches_inventory(ing,inv["norm_name"]):continue
+                converted=_convert(ing["name"],remaining_stock[idx],inv["unit"],ing["unit"])
+                if converted is None or converted<=0:continue
+                take=min(remaining,converted)
+                if take<=0:continue
+                remaining_stock[idx]-=_convert(ing["name"],take,ing["unit"],inv["unit"])
+                remaining-=take
+                best=best or inv
+                if inv["status"] in ("expiring_today","use_soon"):expiring_used.append(inv["name"])
+                if remaining<1e-7:break
+            consumed=scaled_qty-max(remaining,0)
+            if consumed>1e-7 and best:
+                available_ingredients.append({**req_entry,"numeric_quantity":consumed,"quantity":_format_qty(consumed,ing["unit"]),"pantry_item":best["name"],"pantry_quantity":_format_qty(best["quantity"],best["unit"]),"status":best["status"]})
+            if remaining>1e-7:
+                missing_ingredients.append({**req_entry,"numeric_quantity":remaining,"quantity":_format_qty(remaining,ing["unit"])})
+            else:full_count+=1
 
         if not available_ingredients:
             continue
 
-        total_ings = max(1, len(required_ingredients))
-        availability_ratio = len(available_ingredients) / float(total_ings)
+        total_ings = max(1, len([i for i in required_ingredients if _canonical(i["name"])!="water"]))
+        availability_ratio = full_count / float(total_ings)
         pantry_utilization_pct = round(availability_ratio * 100)
         expiring_bonus = min(30, len(set(expiring_used)) * 15)
         cuisine_bonus = 6 if cuisine_list and rec["cuisine"].lower() in cuisine_list else 0
@@ -563,7 +228,7 @@ def generate_recipe_suggestions(
         match_score = round(min(100, max(10, availability_ratio * 65 + expiring_bonus + cuisine_bonus + budget_bonus - time_penalty)))
 
         reasons: List[str] = [
-            f"{len(available_ingredients)} of {total_ings} ingredients in pantry"
+            f"{full_count} of {total_ings} ingredients fully available"
         ]
         if expiring_used:
             reasons.append(f"Uses expiring stock: {', '.join(sorted(set(expiring_used)))}")
@@ -575,6 +240,7 @@ def generate_recipe_suggestions(
             "title": rec["title"],
             "description": rec["description"],
             "cuisine": rec["cuisine"],
+            "region":rec.get("region"),"category":rec.get("category"),"source":rec.get("source"),"country":rec.get("country"),"resting_time_mins":rec.get("resting_time_mins",0),
             "meal_slots": rec["meal_slots"],
             "prep_time_mins": rec["prep_time_mins"],
             "cook_time_mins": rec["cook_time_mins"],

@@ -137,3 +137,7 @@ The [browser smoke test](web/checks/guest_smoke.py) covers the guest workflow an
 ---
 
 Built by [Navya Anubhuti](https://github.com/navyaanubhutii) · CSE undergraduate at BMSCE · [LinkedIn](https://www.linkedin.com/in/navya-anubhuti-554476199/)
+
+## Kitchen intelligence (review branch)
+
+An Indian-first kitchen catalogue, pantry quantity matching, Make My Thali, Aaj Kya Banaye, Second Serve, nutrition source coverage, and cooking mode are under development. See [upgrade tracker](KITCHEN_UPGRADE_TRACKER.md), [architecture](KITCHEN_ARCHITECTURE.md), [nutrition methodology](NUTRITION_METHODOLOGY.md), [data sources](RECIPE_DATA_SOURCES.md) and [changelog](CHANGELOG.md). The catalogue now has 507 structurally validated recipes (357 Indian / 150 international), with a shared backend export and 142 attributed USDA reference records. Production deployment remains gated on hosted staging tests and independent recipe/nutrition review.

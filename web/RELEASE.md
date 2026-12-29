@@ -24,3 +24,10 @@ python checks/accessibility.py dark
 ```
 
 The script checks nine guest screens using axe rules tagged WCAG 2 A, AA and 2.1 AA. Also check keyboard order, focus restoration, reduced motion, zoom, screen reader announcements and other authenticated screens manually.
+
+## Kitchen upgrade acceptance
+- Run the full frontend suite (including the mandatory 350/150 minimum and structural catalogue validation), backend suite, production build, and the isolated household fixture. Re-export API catalogue files with `npx vite-node checks/export_catalogue.ts` and verify a clean generated-data diff.
+- Run `checks/kitchen_smoke.py` at widths 390 and 1366, the existing guest smoke tests, and light/dark accessibility scans.
+- Migration 006 adds per-user/household state revisions and an atomic cooking transaction. Apply to a confirmed isolated Supabase staging project, configure Vercel preview to use that project's public credentials, and verify sign-in, household isolation, two-device conflict resolution, stale cooking rollback, idempotent retry and offline reconnection with synthetic records only.
+- Have a culinary/nutrition reviewer accept ingredient mappings, regional methods, timings, substitutions, nutrient limitations and allergen classification. Unknown data remain unknown. Do not imply all recipes were physically tested.
+- Do not merge main, promote the Vercel production alias, or apply production migration until all release gates are approved.

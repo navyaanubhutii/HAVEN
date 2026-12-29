@@ -180,3 +180,11 @@ export async function deleteCloudShoppingItem(householdId: string, itemId: strin
     throw new Error(error.message || 'Failed to remove shopping item.');
   }
 }
+
+/** Merge only an explicitly compatible open item; optimistic guard avoids silent concurrent overwrite. */
+export async function mergeCloudShoppingQuantity(householdId:string,item:ShoppingItem,quantity:number):Promise<void>{
+ if(!supabase)throw new Error('Supabase client is not configured.');
+ const {data,error}=await supabase.from('shopping_list_items').update({quantity})
+   .eq('household_id',householdId).eq('id',item.id).eq('is_completed',false).eq('quantity',item.quantity).select('id');
+ if(error||!data?.length)throw new Error(error?.message||'Shopping item changed. Refresh before adding more.');
+}

@@ -1,0 +1,45 @@
+/** Hosted staging-only integration; requires two pre-confirmed synthetic accounts. */
+import {createClient} from '@supabase/supabase-js';
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+const url=process.env.HAVEN_STAGE_URL,key=process.env.HAVEN_STAGE_KEY;
+assert(url && key && process.env.HAVEN_STAGE_TEST_USERS && process.env.HAVEN_STAGE_CONFIRM==='STAGING_ONLY','Explicit staging config required');
+assert(!url.includes('aqamcvkfgmqihbjbkaex'),'Never run against production');
+const users=JSON.parse(readFileSync(process.env.HAVEN_STAGE_TEST_USERS,'utf8'));
+assert(users.every(u=>u.email.endsWith('@example.test')),'Synthetic accounts only');
+const create=()=>createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+const [a,b,c,anon]=[create(),create(),create(),create()];
+const result=async p=>{const {data,error}=await p;if(error)throw Error(`${error.code||''} ${error.message}`);return data;};
+const rpc=(client,name,args={})=>result(client.rpc(name,args));
+const login=async(client,u)=>{const x=await result(client.auth.signInWithPassword({email:u.email,password:u.password}));assert.equal(x.user.id,u.id);assert(x.session.access_token);};
+const save=(client,home,kind,payload,revision)=>rpc(client,'save_kitchen_state',{p_household_id:home,p_kind:kind,p_payload:payload,p_expected_revision:revision});
+const state=(client,home,kind)=>result(client.from('kitchen_user_state').select('payload,revision').eq('household_id',home).eq('kind',kind).maybeSingle());
+try{
+ await Promise.all([login(a,users[0]),login(b,users[0]),login(c,users[1])]);
+ console.log('PASS: three independent password-auth sessions via hosted API');
+ const home=(await rpc(a,'initialize_household')).household.id, other=(await rpc(c,'initialize_household')).household.id;
+ assert.notEqual(home,other);assert.equal((await rpc(b,'initialize_household')).household.id,home);
+ const kind='saved', initial=await state(a,home,kind);const revision=initial?.revision??0;
+ const base=await save(a,home,kind,['fixture'],revision);assert.equal((await state(b,home,kind)).revision,base);
+ const race=await Promise.allSettled([save(a,home,kind,['device-a'],base),save(b,home,kind,['device-b'],base)]);
+ assert.equal(race.filter(x=>x.status==='fulfilled').length,1);assert.match(race.find(x=>x.status==='rejected').reason.message,/40001/);
+ const synced=await state(a,home,kind);assert.deepEqual(await state(b,home,kind),synced);
+ assert.equal(await state(c,home,kind),null);await assert.rejects(()=>save(c,home,kind,[],0),/42501/);
+ await assert.rejects(()=>save(anon,home,kind,[],0));
+ console.log('PASS: cross-session sync, concurrent compare-and-swap, unauthorized household and anonymous denial');
+ const batch=await result(a.from('inventory_items').insert({household_id:home,name:'QA spinach',category:'Vegetables',quantity:1,unit:'kg',storage_location:'Fridge',purchase_date:new Date().toISOString().slice(0,10),expiry_date:'2027-02-01'}).select('id,name,quantity,unit,expiry_date').single());
+ assert.equal((await result(c.from('inventory_items').select('id').eq('id',batch.id))).length,0);
+ await rpc(a,'haven_invites',{p_action:'send',p_home:home,p_invite:null,p_email:users[1].email});
+ const invites=await rpc(c,'haven_invites');const invite=invites.find(x=>x.incoming);assert(invite);
+ await rpc(c,'haven_invites',{p_action:'accept',p_home:null,p_invite:invite.id,p_email:null});
+ assert.equal((await result(c.from('inventory_items').select('id').eq('id',batch.id))).length,1);assert.equal(await state(c,home,kind),null);
+ const alloc={id:batch.id,name:batch.name,quantity:0.5,expected_quantity:Number(batch.quantity),unit:batch.unit,expiry_date:batch.expiry_date};
+ const req=randomUUID(),commit=(client,id,allocations)=>rpc(client,'commit_kitchen_cooking',{p_household_id:home,p_request_id:id,p_allocations:allocations});
+ await assert.rejects(()=>commit(a,randomUUID(),[alloc,{...alloc,id:randomUUID()}]),/Pantry batch changed/);
+ assert.equal(Number((await result(a.from('inventory_items').select('quantity').eq('id',batch.id).single())).quantity),1);
+ const commits=await Promise.all([commit(a,req,[alloc]),commit(b,req,[alloc])]);assert.equal(commits.filter(x=>x.already_committed).length,1);
+ assert.equal(Number((await result(c.from('inventory_items').select('quantity').eq('id',batch.id).single())).quantity),0.5);
+ await assert.rejects(()=>commit(c,req,[alloc]),/42501/);await assert.rejects(()=>commit(c,randomUUID(),[alloc]),/40001/);
+ console.log('PASS: invite and shared inventory, private preferences, atomic rollback, concurrent idempotent deduction, stale batch rejection');
+}finally{await Promise.allSettled([a,b,c].map(x=>x.auth.signOut({scope:'local'})));}

@@ -1,3 +1,7 @@
+import {EXPANDED_RECIPES, KitchenSeed} from '../kitchen/catalogue';
+import {canonicalIngredient,baseQuantity,Measures,isCookedIngredient} from '../kitchen/ingredients';
+import {allocateIngredients} from '../kitchen/availability';
+import {edibleGrams,convertIngredientQuantity,calculateNutrition,estimateRecipeCost} from '../kitchen/nutrition';
 import {
   CopilotMessage,
   HouseholdInsightHighlight,
@@ -14,24 +18,7 @@ import {
 } from '../types';
 import { addDaysToISO, computeDaysAndStatus, getLocalTodayISO, normalizeProductName } from './store';
 
-interface CuratedRecipeSeed {
-  id: string;
-  title: string;
-  description: string;
-  cuisine: string;
-  mealSlots: MealSlot[];
-  dietaryType: string;
-  dietaryTags: string[];
-  allergens: string[];
-  prepTimeMins: number;
-  cookTimeMins: number;
-  servings: number;
-  budgetTier: 'budget' | 'balanced' | 'premium';
-  primaryTargetIngredient: string;
-  ingredients: { name: string; aliases: string[]; quantity: number; unit: string }[];
-  substitutions: { ingredient: string; alternative: string }[];
-  instructions: string[];
-}
+type CuratedRecipeSeed = KitchenSeed;
 
 const ALLERGEN_SYNONYMS: Record<string, string[]> = {
   dairy: ['milk', 'curd', 'yogurt', 'dahi', 'paneer', 'butter', 'ghee', 'cheese', 'cream'],
@@ -42,6 +29,8 @@ const ALLERGEN_SYNONYMS: Record<string, string[]> = {
   soy: ['soy', 'soya', 'tofu'],
   fish: ['fish', 'salmon', 'rohu', 'tuna'],
   shellfish: ['prawn', 'shrimp', 'crab'],
+  sesame:['sesame seeds','sesame oil','tahini'],
+  mustard:['mustard','mustard seeds','mustard oil'],
 };
 
 export const CURATED_RECIPES: CuratedRecipeSeed[] = [
@@ -84,7 +73,7 @@ export const CURATED_RECIPES: CuratedRecipeSeed[] = [
     cuisine: 'Indian',
     mealSlots: ['lunch', 'dinner'],
     dietaryType: 'Vegan',
-    dietaryTags: ['Vegan', 'Vegetarian', 'Gluten-Free', 'Jain'],
+    dietaryTags: ['Vegan', 'Vegetarian', 'Gluten-Free'],
     allergens: [],
     prepTimeMins: 10,
     cookTimeMins: 20,
@@ -92,7 +81,7 @@ export const CURATED_RECIPES: CuratedRecipeSeed[] = [
     budgetTier: 'budget',
     primaryTargetIngredient: 'dal',
     ingredients: [
-      { name: 'Dal', aliases: ['toor dal', 'moong dal', 'lentils'], quantity: 200, unit: 'g' },
+      { name: 'Toor dal', aliases: ['pigeon peas split'], quantity: 200, unit: 'g' },
       { name: 'Tomatoes', aliases: ['tomato'], quantity: 120, unit: 'g' },
       { name: 'Garlic', aliases: ['garlic cloves'], quantity: 10, unit: 'g' },
       { name: 'Turmeric', aliases: ['haldi'], quantity: 0.5, unit: 'tsp' },
@@ -101,7 +90,7 @@ export const CURATED_RECIPES: CuratedRecipeSeed[] = [
     substitutions: [{ ingredient: 'Toor Dal', alternative: 'Moong dal or masoor dal' }],
     instructions: [
       'Rinse dal and pressure-cook with turmeric and water until soft.',
-      'Temper cumin seeds, garlic, and chopped tomatoes in oil or ghee.',
+      'Temper cumin seeds, garlic, and chopped tomatoes in the measured oil.',
       'Pour tempering over cooked dal, simmer 3 minutes, and serve with rice.',
     ],
   },
@@ -122,7 +111,7 @@ export const CURATED_RECIPES: CuratedRecipeSeed[] = [
     ingredients: [
       { name: 'Rice', aliases: ['basmati rice', 'sona masoori'], quantity: 250, unit: 'g' },
       { name: 'Tomatoes', aliases: ['tomato'], quantity: 100, unit: 'g' },
-      { name: 'Peas', aliases: ['green peas', 'matar'], quantity: 100, unit: 'g' },
+      { name: 'Green peas', aliases: ['matar'], quantity: 100, unit: 'g' },
       { name: 'Onions', aliases: ['onion', 'pyaz'], quantity: 100, unit: 'g' },
       { name: 'Cumin', aliases: ['jeera'], quantity: 1, unit: 'tsp' },
     ],
@@ -177,7 +166,7 @@ export const CURATED_RECIPES: CuratedRecipeSeed[] = [
     primaryTargetIngredient: 'curd',
     ingredients: [
       { name: 'Curd', aliases: ['dahi', 'yogurt'], quantity: 300, unit: 'g' },
-      { name: 'Rice', aliases: ['cooked rice'], quantity: 200, unit: 'g' },
+      { name: 'Cooked rice', aliases: ['leftover rice'], quantity: 200, unit: 'g' },
       { name: 'Milk', aliases: ['toned milk'], quantity: 50, unit: 'ml' },
     ],
     substitutions: [{ ingredient: 'Milk', alternative: 'Extra curd with a splash of water' }],
@@ -327,6 +316,50 @@ export const CURATED_RECIPES: CuratedRecipeSeed[] = [
   },
 ];
 
+const legacyAdditions:Record<string,[string,number,string][]>={
+ 'recipe-palak-paneer':[['Oil',15,'ml'],['Turmeric',2,'g'],['Salt',3,'g']],
+ 'recipe-dal-tadka':[['Oil',15,'ml'],['Salt',3,'g']],
+ 'recipe-veg-pulao':[['Oil',15,'ml'],['Salt',3,'g']],
+ 'recipe-masala-poha':[['Oil',12,'ml'],['Mustard seeds',3,'g'],['Lemon juice',15,'ml'],['Salt',3,'g']],
+ 'recipe-curd-rice':[['Mustard seeds',3,'g'],['Curry leaves',4,'g'],['Oil',10,'ml'],['Salt',3,'g']],
+ 'recipe-paneer-bhurji':[['Cumin',3,'g'],['Oil',12,'ml'],['Salt',3,'g']],
+ 'recipe-egg-curry':[['Oil',15,'ml'],['Salt',3,'g']],
+ 'recipe-spinach-pasta':[['Olive oil',15,'ml'],['Black pepper',2,'g'],['Salt',3,'g']],
+ 'recipe-tomato-soup':[['Black pepper',2,'g'],['Salt',3,'g']],
+ 'recipe-masala-omelette':[['Oil',8,'ml'],['Turmeric',1,'g'],['Salt',2,'g']],
+};
+for(const recipe of CURATED_RECIPES){
+  recipe.source='Original HAVEN legacy seed, expanded ingredient list; not kitchen-tested';
+  recipe.country=recipe.cuisine==='Indian'?'India':recipe.cuisine==='Italian'?'Italy':undefined;
+  for(const [name,quantity,unit] of legacyAdditions[recipe.id]||[]) recipe.ingredients.push({name,quantity,unit,aliases:[]});
+}
+CURATED_RECIPES.push(...EXPANDED_RECIPES);
+for (const recipe of CURATED_RECIPES) {
+ recipe.slug=recipe.slug||recipe.id;
+ recipe.region=recipe.region||(recipe.cuisine==='Indian'?'Indian home cooking':recipe.cuisine==='Italian'?'Italy':'International home cooking');
+ recipe.country=recipe.country||(recipe.cuisine==='Indian'?'India':recipe.cuisine==='Italian'?'Italy':'International');
+ recipe.category=recipe.category||(recipe.mealSlots.includes('breakfast')?'Breakfast':recipe.id.includes('soup')?'Soup':recipe.id.includes('rice')?'Rice':'Curry');
+ recipe.difficulty=recipe.difficulty||'easy';
+ recipe.restingTimeMins=recipe.restingTimeMins||0;
+ recipe.alternateNames=recipe.alternateNames||[];
+ const names=recipe.ingredients.map(i=>canonicalIngredient(i.name));
+ const matches=(re:RegExp)=>names.some(n=>re.test(n));
+ const guidance:string[]=[];
+ if(matches(/\b(chicken|duck|turkey)\b/))guidance.push('Check the thickest part of poultry with a food thermometer: at least 74°C. Keep raw poultry separate from ready-to-eat ingredients.');
+ if(matches(/\b(minced lamb|minced beef|minced pork|ground meat|pork sausage)\b/))guidance.push('Cook ground red meat and sausages to at least 71°C using a food thermometer.');
+ if(matches(/\b(lamb|goat meat|beef|pork)\b/))guidance.push('For intact red meat cuts, verify at least 63°C and rest 3 minutes; cook ground meat to 71°C.');
+ if(matches(/\b(fish|salmon|tuna|prawns|crab|shrimp|squid|mussels|clams)\b/))guidance.push('Cook raw fish to at least 63°C; shellfish flesh must be firm and opaque, and discard unopened shellfish.');
+ if(matches(/\begg\b/))guidance.push('Cook eggs until the white and yolk are firm; mixed egg dishes need at least 71°C.');
+ if(names.includes('kidney beans'))guidance.push('Soak dry kidney beans at least 5 hours; discard soaking water and boil in fresh water for at least 30 minutes before using. Do not use a slow cooker for raw kidney beans.');
+ if(guidance.length)recipe.instructions=[...guidance,...recipe.instructions];
+ const alternatives:Record<string,string>={'lemon juice':'Fresh lime juice, equal volume; sourness differs.','lime juice':'Fresh lemon juice, equal volume; flavor differs.','coconut oil':'Neutral cooking oil; regional flavor changes.','green chilli':'Omit or use less for a milder dish.','coriander leaves':'Fresh parsley if desired; flavor changes.','oil':'Use an appropriate neutral cooking oil; check the label.'};
+ if(!recipe.substitutions.length){const ingredient=recipe.ingredients.find(i=>alternatives[canonicalIngredient(i.name)]);if(ingredient)recipe.substitutions=[{ingredient:ingredient.name,alternative:alternatives[canonicalIngredient(ingredient.name)]}];}
+ recipe.storageGuidance='Refrigerate perishable leftovers promptly. Verify storage and labels; do not use uncertain leftovers.';
+ recipe.leftoverGuidance='Only use reliably chilled leftovers within the documented storage limit; never repeatedly reheat.';
+ recipe.equipment=recipe.instructions.some(s=>/bake|oven|roast in an oven/i.test(s))?['Oven','Mixing bowl','Knife']:recipe.instructions.some(s=>/steam|steamer/i.test(s))?['Steamer','Mixing bowl','Knife']:recipe.cookTimeMins===0?['Mixing bowl','Knife']:['Stovetop pan or pot','Knife','Mixing bowl'];
+}
+
+
 function scaleQty(qty: number, baseServings: number, targetServings: number): number {
   if (baseServings <= 0 || targetServings <= 0) return Math.round(qty * 100) / 100;
   return Math.round(qty * (targetServings / baseServings) * 100) / 100;
@@ -345,25 +378,27 @@ function ingredientMatchesInventory(ing: { name: string; aliases: string[] }, in
 function hasAllergyConflict(recipe: CuratedRecipeSeed, allergies: string[]): boolean {
   if (!allergies.length) return false;
   const lower = allergies.map((a) => a.trim().toLowerCase()).filter(Boolean);
-  const ingText = recipe.ingredients.map((i) => i.name.toLowerCase()).join(' ');
+  const names = recipe.ingredients.map(i=>canonicalIngredient(i.name));
   return lower.some((allergy) => {
     if (recipe.allergens.includes(allergy)) return true;
     const syns = ALLERGEN_SYNONYMS[allergy] || [allergy];
-    return syns.some((s) => ingText.includes(s));
+    return syns.some(s=>names.some(name=>name===canonicalIngredient(s)||name.split(' ').includes(s)));
   });
 }
 
-function isDietaryCompatible(recipe: CuratedRecipeSeed, dietaryPrefs: string[]): boolean {
-  if (!dietaryPrefs.length) return true;
-  const prefs = new Set(dietaryPrefs.map((p) => p.trim().toLowerCase()).filter(Boolean));
-  if (prefs.size === 0 || prefs.has('non-veg')) return true;
-  const tags = new Set(recipe.dietaryTags.map((t) => t.toLowerCase()));
-  const rType = recipe.dietaryType.toLowerCase();
-  if (prefs.has('vegan') && !tags.has('vegan') && rType !== 'vegan') return false;
-  if (prefs.has('vegetarian') && rType === 'non-veg') return false;
-  if (prefs.has('jain') && !tags.has('jain')) return false;
-  if (prefs.has('gluten-free') && !tags.has('gluten-free')) return false;
-  return true;
+function isDietaryCompatible(recipe:CuratedRecipeSeed,dietaryPrefs:string[]):boolean{
+ const prefs=new Set(dietaryPrefs.map(p=>p.trim().toLowerCase()));
+ const t=recipe.dietaryType.toLowerCase(),a=recipe.allergens,names=recipe.ingredients.map(i=>canonicalIngredient(i.name));
+ if(prefs.has('vegan')&&(t!=='vegan'||a.some(x=>['egg','dairy','fish','shellfish'].includes(x))))return false;
+ if(prefs.has('vegetarian')&&(t==='non-veg'||a.includes('egg')))return false;
+ if(prefs.has('eggetarian')&&t==='non-veg'&&(!a.includes('egg')||a.includes('fish')||a.includes('shellfish')))return false;
+ if(prefs.has('eggetarian')&&names.some(n=>/chicken|pork|lamb|fish|beef|prawn|goat|mutton|duck|turkey|bacon|ham|crab|shrimp|mussels|squid/.test(n)))return false;
+ if(prefs.has('pescatarian')&&names.some(n=>/chicken|pork|lamb|beef|goat|mutton|duck|turkey|bacon|ham/.test(n)))return false;
+ if(prefs.has('jain')&&(t==='non-veg'||a.includes('egg')||names.some(n=>/onion|garlic|ginger|potato|carrot|raw banana|beet|radish|shallot|tapioca|mushroom/.test(n))))return false;
+ if(prefs.has('no onion or garlic')&&names.some(n=>/onion|garlic|shallot/.test(n)))return false;
+ if(prefs.has('gluten-free')&&hasAllergyConflict(recipe,['gluten']))return false;
+ if(prefs.has('dairy-free')&&hasAllergyConflict(recipe,['dairy']))return false;
+ return true;
 }
 
 export interface RecipeRecommendationOptions {
@@ -373,6 +408,10 @@ export interface RecipeRecommendationOptions {
   householdSize?: number;
   cuisinePrefs?: string[];
   budgetPreference?: 'budget' | 'balanced' | 'premium';
+  browseAll?: boolean;
+  exclusions?: string[];
+  measures?: Measures;
+  verifiedCookedIds?:ReadonlySet<string>;
 }
 
 export function recommendRecipes(
@@ -386,6 +425,7 @@ export function recommendRecipes(
 
   // Strictly exclude expired inventory items
   const usable = inventory
+    .filter(item=>item.status!=='expired')
     .map((item) => ({
       ...item,
       ...computeDaysAndStatus(item.expiryDate),
@@ -393,54 +433,26 @@ export function recommendRecipes(
     }))
     .filter((item) => item.status !== 'expired' && item.quantity > 0);
 
-  if (usable.length === 0) return [];
+  if (usable.length === 0 && !options.browseAll) return [];
 
   const scored: { recipe: Recipe; sortTuple: [number, number, number, number] }[] = [];
 
   for (const rec of CURATED_RECIPES) {
     if (hasAllergyConflict(rec, allergies)) continue;
+    if (options.exclusions?.some(e => rec.ingredients.some(i => canonicalIngredient(i.name) === canonicalIngredient(e)))) continue;
     const totalTime = rec.prepTimeMins + rec.cookTimeMins;
     if (options.maxCookingTime && options.maxCookingTime > 0 && totalTime > options.maxCookingTime) continue;
     if (dietaryPrefs.length && !isDietaryCompatible(rec, dietaryPrefs)) continue;
 
-    const requiredIngredients: RecipeIngredient[] = [];
-    const usedIngredients: RecipeIngredient[] = [];
-    const missingIngredients: RecipeIngredient[] = [];
-    const expiringUsed = new Set<string>();
-
-    for (const ing of rec.ingredients) {
-      const scaledQty = scaleQty(ing.quantity, rec.servings, targetServings);
-      const req: RecipeIngredient = {
-        name: ing.name,
-        quantity: formatQty(scaledQty, ing.unit),
-        numericQuantity: scaledQty,
-        unit: ing.unit,
-      };
-      requiredIngredients.push(req);
-
-      const matches = usable
-        .filter((inv) => ingredientMatchesInventory(ing, inv.normName))
-        .sort((a, b) => (a.daysRemaining ?? 999) - (b.daysRemaining ?? 999));
-
-      if (matches.length > 0) {
-        const best = matches[0];
-        usedIngredients.push({
-          ...req,
-          pantryItem: best.name,
-          pantryQuantity: `${best.quantity} ${best.unit}`,
-          status: best.status,
-        });
-        if (best.status === 'expiring_today' || best.status === 'use_soon') {
-          expiringUsed.add(best.name);
-        }
-      } else {
-        missingIngredients.push(req);
-      }
-    }
-
-    if (usedIngredients.length === 0) continue;
-
-    const availabilityRatio = usedIngredients.length / requiredIngredients.length;
+    const requiredIngredients:RecipeIngredient[]=rec.ingredients.map(ing=>{
+      const qty=scaleQty(ing.quantity,rec.servings,targetServings);
+      return {name:ing.name,numericQuantity:qty,unit:ing.unit,quantity:formatQty(qty,ing.unit)};
+    });
+    const matched=allocateIngredients(requiredIngredients,usable,options.measures,options.verifiedCookedIds);
+    const usedIngredients=matched.used,missingIngredients=matched.missing,expiringUsed=new Set(matched.urgent);
+    if (!usedIngredients.length && !options.browseAll) continue;
+    const checkedCount=requiredIngredients.filter(i=>canonicalIngredient(i.name)!=='water').length;
+    const availabilityRatio=matched.full.length/Math.max(1,checkedCount);
     const pantryUtilizationPct = Math.round(availabilityRatio * 100);
     const expiringBonus = Math.min(30, expiringUsed.size * 15);
     const cuisineBonus = cuisinePrefs.includes(rec.cuisine.toLowerCase()) ? 6 : 0;
@@ -450,7 +462,7 @@ export function recommendRecipes(
       Math.min(100, Math.max(10, availabilityRatio * 65 + expiringBonus + cuisineBonus + budgetBonus - timePenalty))
     );
 
-    const rankingReasons = [`${usedIngredients.length} of ${requiredIngredients.length} ingredients in pantry`];
+    const rankingReasons = [`${matched.full.length} of ${checkedCount} pantry-checked ingredients fully available`];
     if (expiringUsed.size > 0) rankingReasons.push(`Uses expiring stock: ${[...expiringUsed].join(', ')}`);
     if (missingIngredients.length === 0) rankingReasons.push('Ready to cook with zero extra shopping');
 
@@ -460,6 +472,11 @@ export function recommendRecipes(
         title: rec.title,
         description: rec.description,
         cuisine: rec.cuisine,
+        region: rec.region,
+        country: rec.country,
+        category: rec.category,
+        source: rec.source,
+        restingTimeMins:rec.restingTimeMins, difficulty:rec.difficulty,equipment:rec.equipment,
         mealSlots: rec.mealSlots,
         prepTimeMins: rec.prepTimeMins,
         cookTimeMins: rec.cookTimeMins,
@@ -481,7 +498,7 @@ export function recommendRecipes(
         wasteReductionScore: matchScore,
         matchScore,
       },
-      sortTuple: [availabilityRatio, expiringUsed.size, pantryUtilizationPct, -totalTime],
+      sortTuple: [availabilityRatio, expiringUsed.size, matchScore, -totalTime],
     });
   }
 
@@ -495,21 +512,7 @@ export function recommendRecipes(
   return scored.map((s) => s.recipe);
 }
 
-const UNIT_BASE: Record<string, { base: string; factor: number }> = {
-  g: { base: 'g', factor: 1 },
-  kg: { base: 'g', factor: 1000 },
-  ml: { base: 'ml', factor: 1 },
-  l: { base: 'ml', factor: 1000 },
-  pcs: { base: 'pcs', factor: 1 },
-  pack: { base: 'pack', factor: 1 },
-  tsp: { base: 'tsp', factor: 1 },
-  tbsp: { base: 'tbsp', factor: 1 },
-};
-
-function toBase(qty: number, unit: string): { base: string; qty: number } {
-  const conv = UNIT_BASE[(unit || 'pcs').trim().toLowerCase()];
-  return conv ? { base: conv.base, qty: qty * conv.factor } : { base: unit.toLowerCase(), qty };
-}
+function toBase(qty:number,unit:string):{base:string;qty:number}{const result=baseQuantity(qty,unit);return {base:result.unit,qty:result.qty};}
 
 function fromBase(qty: number, base: string): { qty: number; unit: string } {
   if (base === 'g' && qty >= 1000) return { qty: Math.round((qty / 1000) * 100) / 100, unit: 'kg' };
@@ -520,7 +523,8 @@ function fromBase(qty: number, base: string): { qty: number; unit: string } {
 export function computeMealPlanShoppingDiff(
   mealItems: MealPlanItem[],
   inventory: InventoryItem[],
-  existingShopping: ShoppingItem[]
+  existingShopping: ShoppingItem[],
+  verifiedCookedIds:ReadonlySet<string>=new Set()
 ): MealPlanShoppingDiff {
   const aggregated = new Map<
     string,
@@ -530,8 +534,11 @@ export function computeMealPlanShoppingDiff(
   for (const meal of mealItems) {
     const scale = meal.baseServings && meal.baseServings > 0 ? meal.servings / meal.baseServings : 1;
     for (const ing of meal.ingredients) {
-      const norm = normalizeProductName(ing.name) || ing.name.toLowerCase();
-      const { base, qty } = toBase((ing.numericQuantity || 1) * scale, ing.unit || 'pcs');
+      const norm = canonicalIngredient(ing.name) || ing.name.toLowerCase();
+      if(norm==='water')continue;
+      const original=(ing.numericQuantity||1)*scale;
+      const grams=edibleGrams(ing.name,original,ing.unit||'pcs');
+      const {base,qty}=grams!==null?{base:'g',qty:grams}:toBase(original,ing.unit||'pcs');
       const key = `${norm}::${base}`;
       const existing = aggregated.get(key) || {
         name: ing.name,
@@ -547,7 +554,8 @@ export function computeMealPlanShoppingDiff(
   }
 
   const activeInventory = inventory
-    .map((item) => ({ ...item, ...computeDaysAndStatus(item.expiryDate), norm: normalizeProductName(item.name) }))
+    .filter(item=>item.status!=='expired')
+    .map((item) => ({ ...item, ...computeDaysAndStatus(item.expiryDate), norm: canonicalIngredient(item.name) }))
     .filter((item) => item.status !== 'expired' && item.quantity > 0);
 
   const pendingShopNorms = existingShopping
@@ -562,9 +570,9 @@ export function computeMealPlanShoppingDiff(
   for (const entry of aggregated.values()) {
     let pantryAvailBase = 0;
     for (const inv of activeInventory) {
-      if (inv.norm === entry.norm || inv.norm.includes(entry.norm) || entry.norm.includes(inv.norm)) {
-        const conv = toBase(inv.quantity, inv.unit);
-        if (conv.base === entry.baseUnit) pantryAvailBase += conv.qty;
+      if (inv.norm === entry.norm && (!isCookedIngredient(inv.name)||verifiedCookedIds.has(inv.id))) {
+        const converted=convertIngredientQuantity(entry.name,inv.quantity,inv.unit,entry.baseUnit);
+        if(converted!==null)pantryAvailBase+=converted;
       }
     }
 
@@ -581,16 +589,15 @@ export function computeMealPlanShoppingDiff(
       continue;
     }
 
-    const miss = fromBase(missingBase, entry.baseUnit);
-    if (pendingShopNorms.some((sn) => sn === entry.norm || sn.includes(entry.norm) || entry.norm.includes(sn))) {
-      alreadyOnShoppingList.push({
-        name: entry.name,
-        missingQuantity: miss.qty,
-        unit: miss.unit,
-        meals: [...entry.meals],
-      });
-      continue;
+    const onList=existingShopping.filter(s=>!s.isCompleted&&canonicalIngredient(s.name)===entry.norm)
+      .reduce((n,s)=>n+(convertIngredientQuantity(entry.name,s.quantity,s.unit,entry.baseUnit)??0),0);
+    const remaining=Math.max(0,missingBase-onList);
+    if(onList>0){
+      const covered=fromBase(Math.min(missingBase,onList),entry.baseUnit);
+      alreadyOnShoppingList.push({name:entry.name,missingQuantity:covered.qty,unit:covered.unit,meals:[...entry.meals]});
     }
+    if(remaining<=0.01)continue;
+    const miss=fromBase(remaining,entry.baseUnit);
 
     toAdd.push({
       name: entry.name,
@@ -792,6 +799,8 @@ export function answerCopilotLocally(params: {
   dietaryPrefs?: string[];
   allergies?: string[];
   householdSize?: number;
+  verifiedCookedIds?:ReadonlySet<string>;
+  measures?:Measures;
 }): Omit<CopilotMessage, 'id' | 'role' | 'createdAt'> {
   const q = params.question.trim();
   const ql = q.toLowerCase();
@@ -898,17 +907,47 @@ export function answerCopilotLocally(params: {
     };
   }
 
-  if (ql.includes('cook') || ql.includes('dinner') || ql.includes('recipe') || ql.includes('meal plan') || ql.includes('without buying')) {
+  if(/calories|calorie|kcal|nutrition|protein/.test(ql)&&/thali/.test(ql)){
+    const thalis=params.mealPlanItems.filter(m=>m.recipeTitle.toLowerCase().startsWith('thali:'));
+    if(thalis.length===1){
+      const m=thalis[0],n=calculateNutrition(m.ingredients.map(i=>({name:i.name,unit:i.unit,numericQuantity:i.numericQuantity*m.servings/(m.baseServings||m.servings),quantity:''})),m.servings,params.measures);
+      return {content:n.perServing.kcal===undefined?'Nutrition estimate unavailable for the saved thali.':(n.complete?'Estimated':'Partial estimate')+' '+Math.round(n.perServing.kcal)+' kcal per serving for '+m.recipeTitle+'; '+n.covered+'/'+n.totalIngredients+' ingredient lines have energy data.',claimType:'calculated_stat',toolsUsed:['calculate_recipe_nutrition'],navigationTarget:'recipes',provider:'deterministic_rule_engine',llmActive:false};
+    }
+    return {content:'Choose a thali in Build My Thali to calculate its nutrition from selected dishes and servings. I cannot infer which thali or its quantities.',claimType:'calculated_stat',toolsUsed:['calculate_recipe_nutrition'],navigationTarget:'recipes',provider:'deterministic_rule_engine',llmActive:false};
+  }
+  if(/(?:plan|suggest).*(?:week|weekly)|(?:week|weekly).*(?:plan|meals)/.test(ql)){
+    return {content:'Open the weekly planner and select Suggest weekly plan. Its preview reserves existing pantry quantities across meals, respects household preferences and shows shopping gaps. Confirm only when you are happy with the plan.',claimType:'ai_recommendation',toolsUsed:['get_recipe_recommendations','lookup_meal_plan'],navigationTarget:'meal-planner',provider:'deterministic_rule_engine',llmActive:false};
+  }
+  if(/leftover|bacha hua|bache hue/.test(ql)){
+    const safe=params.verifiedCookedIds||new Set<string>();
+    const matches=recommendRecipes(params.inventory,{dietaryPrefs:params.dietaryPrefs,allergies:params.allergies,verifiedCookedIds:safe,measures:params.measures,householdSize:params.householdSize}).filter(r=>r.usedIngredients.some(i=>isCookedIngredient(i.name))&&(!/rice|chawal/.test(ql)||r.usedIngredients.some(i=>canonicalIngredient(i.name)==='cooked rice'))).slice(0,3);
+    if(matches.length)return {content:'Based on your recorded storage confirmations: '+matches.map(r=>r.title+' ('+r.missingIngredients.length+' missing ingredients)').join('; ')+'. Recheck the storage history before using any batch.',recipeIds:matches.map(r=>r.id),claimType:'ai_recommendation',toolsUsed:['leftover_safety_check','get_recipe_recommendations'],provider:'deterministic_rule_engine',llmActive:false};
+
+    return {content:'Open Kitchen → Second Serve and confirm the preparation time and uninterrupted refrigerator storage for the cooked batch. I will not suggest reusing leftovers with an unknown storage history.',claimType:'verified_household',toolsUsed:['leftover_safety_check'],navigationTarget:'recipes',provider:'deterministic_rule_engine',llmActive:false};
+  }
+
+  if (ql.includes('cook') || ql.includes('dinner') || ql.includes('recipe') || ql.includes('meal plan') || ql.includes('without buying') || /banaye|banay[eai]|bana sak|khana|khane|kya bana|breakfast|lunchbox|leftover|mere paas|ghar mein|dish|suggest karo|dessert|snacks/.test(ql)) {
     const budgetPreference = ql.includes('affordable') || ql.includes('budget') ? 'budget' : undefined;
-    const dietaryPrefs = ql.includes('vegetarian')
-      ? [...new Set([...(params.dietaryPrefs || []), 'Vegetarian'])]
-      : params.dietaryPrefs;
+    const dietaryPrefs=[...(params.dietaryPrefs||[])];
+    if(/\bvegan\b/.test(ql))dietaryPrefs.push('Vegan');
+    else if(!/non[- ]?veg/.test(ql)&&/vegetarian|\bveg\b/.test(ql))dietaryPrefs.push('Vegetarian');
     let recs = recommendRecipes(params.inventory, {
       dietaryPrefs,
       allergies: params.allergies,
       householdSize: params.householdSize,
-      budgetPreference,
+      budgetPreference,measures:params.measures,verifiedCookedIds:params.verifiedCookedIds,
+      maxCookingTime: Number(ql.match(/(\d+)\s*(?:min|minute)/)?.[1])||undefined,
     });
+    if(/bina onion garlic|no onion or garlic/.test(ql)) recs=recs.filter(r=>!r.requiredIngredients?.some(i=>/onion|garlic|shallot/.test(canonicalIngredient(i.name))));
+    const cuisine=CURATED_RECIPES.map(r=>r.cuisine).find(c=>ql.includes(c.toLowerCase()));
+    if(cuisine)recs=recs.filter(r=>r.cuisine===cuisine);
+    if(/non[- ]?veg/.test(ql))recs=recs.filter(r=>r.dietaryType==='Non-Veg');
+    if(/breakfast|nashta/.test(ql))recs=recs.filter(r=>r.mealSlots?.includes('breakfast'));
+    if(/dessert|sweet|mithai/.test(ql))recs=recs.filter(r=>/sweet|dessert/i.test(r.category||''));
+    if(/snacks/.test(ql))recs=recs.filter(r=>r.mealSlots?.includes('snacks'));
+    if(/dinner/.test(ql))recs=recs.filter(r=>r.mealSlots?.includes('dinner'));
+    const mentioned=CURATED_RECIPES.flatMap(r=>r.ingredients).filter(i=>i.aliases.some(a=>a.length>=3&&(' '+ql.replace(/[^a-z0-9 ]/g,' ')+' ').includes(' '+a.toLowerCase()+' '))).map(i=>canonicalIngredient(i.name));
+    if(mentioned.length){const names=new Set(mentioned);recs=recs.filter(r=>r.requiredIngredients?.some(i=>names.has(canonicalIngredient(i.name))));}
     if (ql.includes('without buying')) {
       recs = recs.filter((r) => r.missingIngredients.length === 0);
     }
@@ -926,6 +965,7 @@ export function answerCopilotLocally(params: {
     const top = recs.slice(0, 3);
     const firstMissing = top[0].missingIngredients[0];
     return {
+      recipeIds: top.map(r=>r.id),
       content:
         'Recommended from your non-expired pantry:\n' +
         top

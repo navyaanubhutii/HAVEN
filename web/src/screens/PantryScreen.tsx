@@ -25,6 +25,8 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [isListening, setIsListening] = useState(false);
 
+  const [location, setLocation] = useState('');
+  const [order, setOrder] = useState('expiry');
   const categories = ['All', ...ALL_CATEGORIES];
 
   const filteredItems = inventory.filter((item) => {
@@ -39,8 +41,10 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
       (statusFilter === 'Use Soon' && item.status === 'use_soon') ||
       (statusFilter === 'Fresh' && item.status === 'fresh');
 
-    return matchesSearch && matchesCategory && matchesStatus;
-  });
+    return matchesSearch && matchesCategory && matchesStatus && (!location || item.storageLocation === location);
+  }).sort((a,b) => order === 'name' ? a.name.localeCompare(b.name) :
+    order === 'purchase' ? b.purchaseDate.localeCompare(a.purchaseDate) :
+    (a.daysRemaining ?? Infinity) - (b.daysRemaining ?? Infinity));
 
   const handleVoiceInput = () => {
     if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
@@ -76,7 +80,7 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
       {/* Top Header & Actions */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">📦 Pantry Inventory</h1>
+          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">Your pantry</h1>
           <p className="text-xs text-slate-500">{inventory.length} total items logged</p>
         </div>
 
@@ -101,7 +105,22 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
         </div>
       </div>
 
-      {/* Search & Voice Bar */}
+      <section className="rounded-2xl bg-emerald-950 text-white p-5 space-y-3">
+        <h2 className="text-xl font-serif">On your shelves</h2>
+        <div className="flex flex-wrap gap-2">
+          {['', ...Array.from(new Set(inventory.map(i=>i.storageLocation).filter(Boolean)))].map(place =>
+            <button key={place} aria-pressed={location===place} onClick={()=>setLocation(place)}
+              className={`rounded-full px-3 py-2 text-xs border border-white/40 ${location===place?'bg-lime-100 text-emerald-950':''}`}>
+              {place || 'All locations'} · {inventory.filter(i=>!place||i.storageLocation===place).length}
+            </button>)}
+        </div>
+        <div className="flex justify-between items-center text-xs gap-2">
+          <span aria-live="polite">{filteredItems.length} batches · {filteredItems.filter(i=>i.daysRemaining==null).length} undated</span>
+          <select aria-label="Sort inventory" value={order} onChange={e=>setOrder(e.target.value)} className="rounded-lg bg-white text-emerald-950 p-2">
+            <option value="expiry">Earliest expiry</option><option value="purchase">Newest purchase</option><option value="name">Name A–Z</option>
+          </select>
+        </div>
+      </section>
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <Search className="w-4 h-4 absolute left-3.5 top-3.5 text-slate-400" />

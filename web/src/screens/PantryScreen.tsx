@@ -1,3 +1,4 @@
+import {canonicalIngredient} from '../kitchen/ingredients';
 import React, { useState } from 'react';
 import { ALL_CATEGORIES, InventoryItem, ScreenType } from '../types';
 import { Search, Mic, Plus, Download, CheckCircle, Trash2, XCircle, Package, Sparkles } from 'lucide-react';
@@ -30,7 +31,7 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
   const categories = ['All', ...ALL_CATEGORIES];
 
   const filteredItems = inventory.filter((item) => {
-    const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase()) || item.category.toLowerCase().includes(search.toLowerCase());
+    const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase()) || (search.trim()!==''&&canonicalIngredient(item.name)===canonicalIngredient(search)) || item.category.toLowerCase().includes(search.toLowerCase());
     const matchesCategory =
       selectedCategory === 'All' ||
       item.category === selectedCategory ||

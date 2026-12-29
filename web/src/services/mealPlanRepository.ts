@@ -126,7 +126,7 @@ export async function addCloudMealPlanItem(params: {
       recipe_id: params.item.recipeId ?? null,
       recipe_title: params.item.recipeTitle.trim(),
       servings: Math.max(1, Math.min(24, params.item.servings || 2)),
-      ingredients: params.item.ingredients || [],
+      ingredients: (params.item.ingredients||[]).map(i=>({...i,numericQuantity:i.numericQuantity*(params.item.servings/(params.item.baseServings||params.item.servings||1))})),
       notes: params.item.notes ?? null,
       created_by: params.userId,
     })

@@ -12,13 +12,14 @@ import { CopilotActionSuggestion, CopilotClaimType, CopilotMessage } from '../ty
 
 interface CopilotScreenProps {
   messages: CopilotMessage[];
+  onOpenRecipe?:(id:string)=>void;
   onAsk: (question: string) => Promise<void>;
   onConfirmAction: (messageId: string, action: CopilotActionSuggestion) => Promise<void>;
 }
 
 const SUGGESTED_QUESTIONS = [
   'What is on my shopping list?', 'Which items have no expiry date?', 'What meals are planned for Monday?', 'What did I discard most recently?',
-  'What can I cook tonight?',
+  'What can I cook tonight?', 'Aaj khane mein kya banaye?', '20 minute mein kya bana sakti hoon?',
   'What is expiring this week?',
   'Do I need to buy milk?',
   'Can I prepare dinner without buying anything?',
@@ -48,6 +49,7 @@ const CLAIM_BADGE: Record<CopilotClaimType, { label: string; cls: string }> = {
 
 export const CopilotScreen: React.FC<CopilotScreenProps> = ({
   messages,
+  onOpenRecipe,
   onAsk,
   onConfirmAction,
 }) => {
@@ -135,6 +137,7 @@ export const CopilotScreen: React.FC<CopilotScreenProps> = ({
                 )}
 
                 <div>{msg.content}</div>
+                {msg.recipeIds?.map((id,i)=><button key={id} className="mt-2 mr-2 text-xs text-haven-700 dark:text-haven-200 font-semibold rounded-lg border px-2 py-1" onClick={()=>onOpenRecipe?.(id)} disabled={!onOpenRecipe}>Open recipe {i+1}</button>)}
 
                 {msg.role === 'assistant' && (msg.toolsUsed?.length ?? 0) > 0 && (
                   <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-1.5 text-[10px] text-slate-400">

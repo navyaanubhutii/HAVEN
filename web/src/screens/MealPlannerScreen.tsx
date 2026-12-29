@@ -1,3 +1,5 @@
+import {reserveInventory,plannedIngredients} from '../kitchen/workspace';
+import {estimateRecipeCost} from '../kitchen/nutrition';
 import React, { useMemo, useState } from 'react';
 import {
   Calendar,
@@ -17,12 +19,13 @@ import {
   MealSlot,
   ShoppingItem,
 } from '../types';
-import { CURATED_RECIPES, computeMealPlanShoppingDiff } from '../services/intelligenceEngine';
+import { CURATED_RECIPES, computeMealPlanShoppingDiff, recommendRecipes, RecipeRecommendationOptions } from '../services/intelligenceEngine';
 
 interface MealPlannerScreenProps {
   mealPlanItems: MealPlanItem[];
   inventory: InventoryItem[];
   shoppingList: ShoppingItem[];
+  preferences?:RecipeRecommendationOptions;
   onAddMeal: (item: Omit<MealPlanItem, 'id'>) => Promise<void> | void;
   onUpdateMealServings: (id: string, servings: number) => Promise<void> | void;
   onDeleteMeal: (id: string) => Promise<void> | void;
@@ -52,6 +55,7 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
   mealPlanItems,
   inventory,
   shoppingList,
+  preferences,
   onAddMeal,
   onUpdateMealServings,
   onDeleteMeal,
@@ -65,6 +69,23 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
   const [diffPreview, setDiffPreview] = useState<MealPlanShoppingDiff | null>(null);
   const [isApplyingShop, setIsApplyingShop] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [suggested,setSuggested]=useState<Omit<MealPlanItem,'id'>[]|null>(null);
+  const [applyingPlan,setApplyingPlan]=useState(false);
+  const previewWeek=()=>{
+    let stock=reserveInventory(inventory,plannedIngredients(mealPlanItems));
+    const draft:Omit<MealPlanItem,'id'>[]=[];
+    const seen=new Set(mealPlanItems.map(m=>m.recipeId));
+    for(const day of DAYS)for(const slot of SLOTS){
+      if(mealPlanItems.some(m=>m.dayOfWeek===day.key&&m.mealSlot===slot.key))continue;
+      const choices=recommendRecipes(stock,{...preferences,browseAll:true}).filter(r=>r.cuisine==='Indian'&&r.mealSlots?.includes(slot.key));
+      const chosen=choices.find(r=>!seen.has(r.id))||choices[0];if(!chosen)continue;
+      seen.add(chosen.id);
+      draft.push({dayOfWeek:day.key,mealSlot:slot.key,recipeId:chosen.id,recipeTitle:chosen.title,servings:chosen.servings||2,baseServings:chosen.servings||2,ingredients:(chosen.requiredIngredients||[]).map(i=>({name:i.name,numericQuantity:i.numericQuantity||0,unit:i.unit||'pcs'}))});
+      stock=reserveInventory(stock,chosen.requiredIngredients||[]);
+    }
+    setSuggested(draft);
+  };
+
 
   const dayMeals = useMemo(
     () => mealPlanItems.filter((m) => m.dayOfWeek === selectedDay),
@@ -153,6 +174,15 @@ export const MealPlannerScreen: React.FC<MealPlannerScreenProps> = ({
         </button>
       </div>
 
+      <section className="glass-panel p-4 rounded-2xl space-y-3">
+        <h2 className="font-bold">Plan with your pantry</h2>
+        <p className="text-xs">Preview Indian-first suggestions for empty slots. Pantry quantities are reserved in the preview, never deducted until cooking is confirmed.</p>
+        <button className="px-4 py-2 rounded-xl bg-haven-600 text-white text-xs font-semibold" onClick={previewWeek}>Suggest weekly plan</button>
+        {suggested&&<div className="space-y-2"><h3 className="font-bold">Preview · {suggested.length} new meals</h3><div className="max-h-64 overflow-y-auto space-y-2">{suggested.map((m,i)=><p className="text-xs capitalize" key={i}>{m.dayOfWeek} · {m.mealSlot} — {m.recipeTitle} · {m.servings} servings</p>)}</div>
+        <p className="text-xs">{computeMealPlanShoppingDiff([...mealPlanItems,...suggested.map((m,i)=>({...m,id:'draft-'+i}))],inventory,shoppingList).toAdd.length} remaining grocery lines after combining all planned meals.</p>
+        <div className="flex gap-2"><button className="px-4 py-2 rounded-xl bg-haven-600 text-white text-xs font-semibold" disabled={applyingPlan||!suggested.length} onClick={async()=>{setApplyingPlan(true);let count=0;try{for(const meal of suggested){await onAddMeal(meal);count++;}setFeedback('Added '+count+' planned meals.');setSuggested(null);}catch{setFeedback('Saved '+count+' meals before an error. Check the planner before retrying.');setSuggested(null);}finally{setApplyingPlan(false);}}}>Confirm weekly plan</button><button disabled={applyingPlan} className="px-4 py-2 rounded-xl border text-xs" onClick={()=>setSuggested(null)}>Cancel preview</button></div></div>}
+        {mealPlanItems.length>0&&(()=>{const cost=estimateRecipeCost(plannedIngredients(mealPlanItems),inventory);return <p className="text-xs">{cost.total===null?'Weekly price estimate unavailable.':(cost.covered===cost.totalIngredients?'Estimated':'Partial estimate')+' ₹'+cost.total.toFixed(2)+' · '+cost.covered+'/'+cost.totalIngredients+' ingredient lines priced.'}</p>})()}
+      </section>
       {feedback && (
         <div
           role="status"

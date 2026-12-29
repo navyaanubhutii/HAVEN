@@ -188,6 +188,10 @@ export interface Recipe {
   title: string;
   description: string;
   cuisine?: string;
+  region?: string;
+  country?: string;
+  category?: string;
+  source?: string;
   mealSlots?: MealSlot[];
   prepTimeMins: number;
   cookTimeMins?: number;
@@ -336,6 +340,7 @@ export interface CopilotMessage {
   llmActive?: boolean;
   actionSuggestion?: CopilotActionSuggestion | null;
   actionApplied?: boolean;
+  recipeIds?:string[];
   createdAt: string;
 }
 

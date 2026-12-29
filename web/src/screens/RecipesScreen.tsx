@@ -1,449 +1,117 @@
-import React, { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowRight,
-  CalendarPlus,
-  CheckCircle,
-  ChefHat,
-  Clock,
-  Info,
-  Package,
-  Sparkles,
-  Users,
-  X,
-} from 'lucide-react';
-import confetti from 'canvas-confetti';
-import { InventoryItem, Recipe, ScreenType } from '../types';
-import { recommendRecipes } from '../services/intelligenceEngine';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
+import {ArrowRight,Bookmark,CalendarPlus,ChefHat,Clock,Globe2,Leaf,Plus,Search,Settings2,Sparkles,Utensils,Volume2,X} from 'lucide-react';
+import type {InventoryItem,Recipe,ScreenType,ShoppingItem,MealPlanItem,DayOfWeek,MealSlot} from '../types';
+import {recommendRecipes,computeMealPlanShoppingDiff,CURATED_RECIPES} from '../services/intelligenceEngine';
+import {canonicalIngredient} from '../kitchen/ingredients';
+import {calculateNutrition,estimateRecipeCost,nutrientNames,Nutrient} from '../kitchen/nutrition';
+import {initialPreferences,KitchenPreferences,makeThali,plannedIngredients,thaliTemplates,LeftoverHistory,verifiedLeftoverIds} from '../kitchen/workspace';
+import '../kitchen/kitchen.css';
 
-interface RecipesScreenProps {
-  inventory: InventoryItem[];
-  householdSize?: number;
-  dietaryPrefs?: string[];
-  allergies?: string[];
-  cuisinePrefs?: string[];
-  onNavigate: (screen: ScreenType) => void;
-  onCookRecipe: (recipe: Recipe) => void;
-  onPlanRecipe?: (recipe: Recipe) => void;
+interface RecipesScreenProps{
+ inventory:InventoryItem[]; householdSize?:number; dietaryPrefs?:string[]; allergies?:string[]; cuisinePrefs?:string[];
+ onNavigate:(screen:ScreenType)=>void;onCookRecipe:(recipe:Recipe)=>void|Promise<void>;
+ onPlanRecipe?:(recipe:Recipe,day?:DayOfWeek,slot?:MealSlot)=>void|Promise<void>;
+ onAddShoppingItems?:(items:Omit<ShoppingItem,'id'|'isCompleted'>[])=>void|Promise<void>;
+ shoppingList?:ShoppingItem[];mealPlanItems?:MealPlanItem[];workspaceKey?:string;initialRecipeId?:string|null;onInitialRecipeOpened?:()=>void;
 }
-
-const ALLERGY_OPTIONS = ['dairy', 'gluten', 'nuts', 'peanuts', 'egg', 'soy'];
-
-export const RecipesScreen: React.FC<RecipesScreenProps> = ({
-  inventory,
-  householdSize = 2,
-  dietaryPrefs = [],
-  allergies: initialAllergies = [],
-  cuisinePrefs = [],
-  onNavigate,
-  onCookRecipe,
-  onPlanRecipe,
-}) => {
-  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
-  const [selectedFilter, setSelectedFilter] = useState<string>('All');
-  const [cuisineFilter, setCuisineFilter] = useState<string>('All');
-  const [maxCookTime, setMaxCookTime] = useState<number>(60);
-  const [servings, setServings] = useState<number>(householdSize);
-  const [activeAllergies, setActiveAllergies] = useState<string[]>(initialAllergies);
-
-  const filters = ['All', 'Vegetarian', 'Vegan', 'Quick (<=20m)', 'Indian', 'Zero Missing'];
-  const cuisines = ['All', 'Indian', 'Italian', 'Continental'];
-
-  const effectiveDietary = useMemo(() => {
-    if (selectedFilter === 'Vegetarian') return [...new Set([...dietaryPrefs, 'Vegetarian'])];
-    if (selectedFilter === 'Vegan') return [...new Set([...dietaryPrefs, 'Vegan'])];
-    return dietaryPrefs;
-  }, [selectedFilter, dietaryPrefs]);
-
-  const rankedRecipes = useMemo(() => {
-    const base = recommendRecipes(inventory, {
-      dietaryPrefs: effectiveDietary,
-      allergies: activeAllergies,
-      maxCookingTime: selectedFilter === 'Quick (<=20m)' ? 20 : maxCookTime,
-      householdSize: servings,
-      cuisinePrefs: cuisineFilter !== 'All' ? [cuisineFilter] : cuisinePrefs,
-    });
-
-    return base.filter((r) => {
-      if (selectedFilter === 'Indian' && r.cuisine !== 'Indian') return false;
-      if (selectedFilter === 'Zero Missing' && r.missingIngredients.length > 0) return false;
-      if (cuisineFilter !== 'All' && r.cuisine !== cuisineFilter) return false;
-      return true;
-    });
-  }, [inventory, effectiveDietary, activeAllergies, selectedFilter, maxCookTime, servings, cuisineFilter, cuisinePrefs]);
-
-  const toggleAllergy = (allergy: string) => {
-    setActiveAllergies((prev) =>
-      prev.includes(allergy) ? prev.filter((a) => a !== allergy) : [...prev, allergy]
-    );
-  };
-
-  const handleCook = (recipe: Recipe) => {
-    confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
-    onCookRecipe(recipe);
-    setSelectedRecipe(null);
-  };
-
-  return (
-    <div className="space-y-5 pb-24 animate-fade-in max-w-2xl mx-auto">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
-            Kitchen Intelligence
-          </h1>
-          <p className="text-xs text-slate-500">
-            Ranked by pantry availability, expiration urgency, allergies, and cooking time
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('meal-planner')}
-          className="px-3 py-2 rounded-xl bg-haven-600 hover:bg-haven-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
-        >
-          <CalendarPlus className="w-3.5 h-3.5" />
-          <span>Meal Planner</span>
-        </button>
-      </div>
-
-      {/* Deterministic Engine Transparency */}
-      <div className="p-3 rounded-2xl bg-haven-50 dark:bg-haven-950/40 border border-haven-200 dark:border-haven-800 text-xs text-haven-900 dark:text-haven-100 flex items-center gap-2">
-        <Info className="w-4 h-4 text-haven-600 shrink-0" />
-        <span>
-          <strong>Deterministic Recipe Engine:</strong> Excludes expired pantry items automatically and scales quantities for{' '}
-          <strong>{servings} serving(s)</strong>.
-        </span>
-      </div>
-
-      {/* Controls Bar: Servings, Max Time, Cuisine */}
-      <div className="glass-panel p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-haven-600" />
-            <span className="font-semibold text-slate-700 dark:text-slate-200">Servings:</span>
-            <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
-              <button
-                type="button"
-                aria-label="Decrease servings"
-                onClick={() => setServings((s) => Math.max(1, s - 1))}
-                className="px-2.5 py-1 font-bold text-slate-600 dark:text-slate-300"
-              >
-                -
-              </button>
-              <span className="px-2 font-bold text-slate-900 dark:text-white">{servings}</span>
-              <button
-                type="button"
-                aria-label="Increase servings"
-                onClick={() => setServings((s) => Math.min(12, s + 1))}
-                className="px-2.5 py-1 font-bold text-slate-600 dark:text-slate-300"
-              >
-                +
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-haven-600" />
-            <label htmlFor="max-cook-time" className="font-semibold text-slate-700 dark:text-slate-200">
-              Max {maxCookTime}m
-            </label>
-            <input
-              id="max-cook-time"
-              type="range"
-              min={10}
-              max={60}
-              step={5}
-              value={maxCookTime}
-              onChange={(e) => setMaxCookTime(Number(e.target.value))}
-              className="w-24 accent-haven-600"
-            />
-          </div>
-
-          <select
-            aria-label="Cuisine filter"
-            value={cuisineFilter}
-            onChange={(e) => setCuisineFilter(e.target.value)}
-            className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
-          >
-            {cuisines.map((c) => (
-              <option key={c} value={c}>
-                {c === 'All' ? 'All Cuisines' : c}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* Allergy Exclusion Chips */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
-          <span className="text-[11px] font-semibold text-slate-500 mr-1">Exclude allergies:</span>
-          {ALLERGY_OPTIONS.map((allergy) => {
-            const active = activeAllergies.includes(allergy);
-            return (
-              <button
-                key={allergy}
-                type="button"
-                onClick={() => toggleAllergy(allergy)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize transition-colors ${
-                  active
-                    ? 'bg-red-600 text-white'
-                    : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-                }`}
-              >
-                {active ? `No ${allergy}` : allergy}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Filter Chips */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-        {filters.map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setSelectedFilter(f)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-              selectedFilter === f
-                ? 'bg-haven-600 text-white'
-                : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-      </div>
-
-      {/* Recipe Cards or Honest Insufficient Explanation */}
-      {rankedRecipes.length === 0 ? (
-        <div className="glass-panel p-7 rounded-3xl border border-slate-200/80 dark:border-slate-800 text-center space-y-3">
-          <Package className="w-10 h-10 text-haven-600 mx-auto" />
-          <h3 className="text-base font-bold text-slate-900 dark:text-white">
-            Insufficient matching ingredients
-          </h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-            No non-expired pantry items matched your active filters ({activeAllergies.length ? `excluding ${activeAllergies.join(', ')}` : 'no allergy exclusions'}). Add staple groceries or relax your time/dietary filters.
-          </p>
-          <div className="flex justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => onNavigate('add-item')}
-              className="px-4 py-2 rounded-xl bg-haven-600 text-white text-xs font-semibold"
-            >
-              Add Groceries
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedFilter('All');
-                setCuisineFilter('All');
-                setMaxCookTime(60);
-              }}
-              className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold"
-            >
-              Reset Filters
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {rankedRecipes.map((recipe, index) => {
-            const isTopMatch = index === 0;
-            return (
-              <div
-                key={recipe.id}
-                onClick={() => setSelectedRecipe(recipe)}
-                className={`glass-panel p-5 rounded-3xl border transition-all cursor-pointer hover:scale-[1.01] ${
-                  isTopMatch
-                    ? 'border-amber-400 dark:border-amber-500 shadow-md ring-1 ring-amber-400/30'
-                    : 'border-slate-200/80 dark:border-slate-800'
-                }`}
-              >
-                <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                  {isTopMatch && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold uppercase tracking-wider">
-                      <Sparkles className="w-3 h-3 text-amber-600" />
-                      Top Pantry Match
-                    </span>
-                  )}
-                  {recipe.cuisine && (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[10px] font-semibold">
-                      {recipe.cuisine}
-                    </span>
-                  )}
-                  {(recipe.expiringItemsUsed?.length ?? 0) > 0 && (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-semibold">
-                      Rescues expiring stock
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">{recipe.title}</h3>
-                    <p className="text-xs text-slate-500 mt-1">{recipe.description}</p>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <span className="px-2.5 py-1 rounded-xl bg-haven-100 dark:bg-haven-900 text-haven-700 dark:text-haven-300 text-xs font-extrabold">
-                      {recipe.pantryUtilizationPct ?? recipe.wasteReductionScore}% Pantry
-                    </span>
-                  </div>
-                </div>
-
-                {recipe.rankingReasons && recipe.rankingReasons.length > 0 && (
-                  <p className="text-[11px] text-haven-700 dark:text-haven-300 mt-2 font-medium">
-                    {recipe.rankingReasons.join(' · ')}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-4 mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs text-slate-500">
-                  <span className="inline-flex items-center gap-1">
-                    <Clock className="w-3.5 h-3.5" />
-                    {recipe.totalTimeMins ?? recipe.prepTimeMins} mins
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <ChefHat className="w-3.5 h-3.5" />
-                    {recipe.dietaryType}
-                  </span>
-                  <span>
-                    {recipe.missingIngredients.length === 0
-                      ? '0 missing ingredients'
-                      : `${recipe.missingIngredients.length} missing`}
-                  </span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-haven-600 dark:text-haven-400 ml-auto">
-                    View Details <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Recipe Detail Modal */}
-      {selectedRecipe && (
-        <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-white dark:bg-charcoal w-full max-w-lg rounded-3xl p-6 space-y-4 max-h-[88vh] overflow-y-auto animate-fade-in border border-slate-200 dark:border-slate-800">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="text-xs font-bold text-amber-500 uppercase tracking-wider">
-                  {selectedRecipe.cuisine || 'HAVEN'} · {selectedRecipe.servings || servings} servings
-                </span>
-                <h2 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-0.5">
-                  {selectedRecipe.title}
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Prep {selectedRecipe.prepTimeMins}m · Cook {selectedRecipe.cookTimeMins ?? 15}m · Utilization{' '}
-                  {selectedRecipe.pantryUtilizationPct ?? 0}%
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close recipe"
-                onClick={() => setSelectedRecipe(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 bg-slate-100 dark:bg-slate-800"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              {selectedRecipe.description}
-            </p>
-
-            {(selectedRecipe.allergyWarnings?.length ?? 0) > 0 && (
-              <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>
-                  Contains allergens: <strong className="capitalize">{selectedRecipe.allergyWarnings?.join(', ')}</strong>
-                </span>
-              </div>
-            )}
-
-            <div className="p-4 rounded-2xl bg-haven-50 dark:bg-haven-950/50 border border-haven-200 dark:border-haven-800 space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-haven-800 dark:text-haven-200 flex items-center gap-1.5">
-                <CheckCircle className="w-4 h-4 text-haven-600" />
-                <span>Available in Pantry ({selectedRecipe.usedIngredients.length})</span>
-              </h4>
-              <ul className="space-y-1 text-xs text-slate-700 dark:text-slate-200">
-                {selectedRecipe.usedIngredients.map((ing, i) => (
-                  <li key={i} className="flex justify-between">
-                    <span>
-                      {ing.name} {ing.pantryItem ? <span className="text-slate-400">({ing.pantryItem})</span> : null}
-                    </span>
-                    <span className="font-semibold">{ing.quantity}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {selectedRecipe.missingIngredients.length > 0 && (
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Missing Ingredients ({selectedRecipe.missingIngredients.length})
-                </h4>
-                <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300">
-                  {selectedRecipe.missingIngredients.map((ing, i) => (
-                    <li key={i} className="flex justify-between">
-                      <span>{ing.name}</span>
-                      <span className="font-semibold">{ing.quantity}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {(selectedRecipe.substitutions?.length ?? 0) > 0 && (
-              <div className="p-3.5 rounded-2xl bg-linen dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800 space-y-1">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Substitutions</h4>
-                {selectedRecipe.substitutions?.map((sub, i) => (
-                  <p key={i} className="text-xs text-slate-600 dark:text-slate-300">
-                    <strong>{sub.ingredient}:</strong> {sub.alternative}
-                  </p>
-                ))}
-              </div>
-            )}
-
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">Step-by-Step Instructions</h4>
-              <ol className="space-y-2 text-xs text-slate-700 dark:text-slate-200 list-decimal pl-4">
-                {selectedRecipe.instructions.map((step, i) => (
-                  <li key={i} className="leading-relaxed">
-                    {step}
-                  </li>
-                ))}
-              </ol>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
-              {onPlanRecipe && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPlanRecipe(selectedRecipe);
-                    setSelectedRecipe(null);
-                  }}
-                  className="py-3 rounded-2xl border border-haven-600 text-haven-700 dark:text-haven-300 font-bold text-xs flex items-center justify-center gap-1.5 hover:bg-haven-50 dark:hover:bg-haven-950/40"
-                >
-                  <CalendarPlus className="w-4 h-4" />
-                  <span>Add to Meal Plan</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => handleCook(selectedRecipe)}
-                className="py-3 rounded-2xl bg-haven-600 hover:bg-haven-700 text-white font-bold text-xs flex items-center justify-center gap-1.5"
-              >
-                <ChefHat className="w-4 h-4" />
-                <span>Cook & Auto-Deduct</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+type Section='Discover'|'Indian Kitchen'|'Around the World'|'Aaj Kya Banaye?'|'Build My Thali'|'Second Serve'|'Saved Recipes'|'Nutrition Overview';
+const sections:Section[]=['Discover','Indian Kitchen','Around the World','Aaj Kya Banaye?','Build My Thali','Second Serve','Saved Recipes','Nutrition Overview'];
+const allergyOptions=['dairy','gluten','nuts','peanuts','egg','soy','fish','shellfish','sesame','mustard'];
+const modes=['Cook with what I have','Use ingredients expiring soon','No-shopping meals','Under 15 minutes','Under 30 minutes','Quick weekday meals','Lunchbox ideas','Budget-friendly','High protein','One-pot meals','Comfort food','Something new','Surprise me'];
+const days:DayOfWeek[]=['monday','tuesday','wednesday','thursday','friday','saturday','sunday'];
+const slots:MealSlot[]=['breakfast','lunch','snacks','dinner'];
+const money=(n:number)=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(n);
+const round=(n:number)=>Number(n.toFixed(1));
+function read<T,>(key:string,fallback:T):T{try{const val=localStorage.getItem(key);return val?JSON.parse(val):fallback;}catch{return fallback;}}
+function useLocal<T,>(key:string,initial:T){const [v,setV]=useState<T>(()=>read(key,initial));useEffect(()=>{try{localStorage.setItem(key,JSON.stringify(v));}catch{}},[key,v]);return [v,setV] as const;}
+function Nutrition({recipe,prefs,compact=false}:{recipe:Recipe;prefs:KitchenPreferences;compact?:boolean}){
+ const [portion,setPortion]=useState(1);
+ const n=useMemo(()=>calculateNutrition(recipe.requiredIngredients||[],recipe.servings||1,prefs.measures),[recipe,prefs.measures]);
+ if(prefs.hideNutrition)return null;
+ const val=(k:Nutrient)=>n.perServing[k]===undefined?'Unavailable':`${!n.complete||(n.counts[k]||0)<n.totalIngredients?'Partial ':''}${round(n.perServing[k]!)}`;
+ if(compact)return <span className="k-nutrition-mini">{val('kcal')} kcal · {val('protein')} g protein</span>;
+ return <section className="k-panel"><h3>Nutrition estimate</h3><p className="k-muted">{n.covered}/{n.totalIngredients} ingredients have energy data. Ingredient composition estimates, not measured meal nutrition. Missing records are not treated as zero; no cooking-yield or retention adjustment.</p>
+ <label>Individual portion (recipe servings)<input type="number" min={0.25} max={12} step={0.25} value={portion} onChange={e=>setPortion(Math.min(12,Math.max(.25,+e.target.value)))}/></label>
+ <p className="k-muted">Recipe total: {n.totals.kcal===undefined?'unavailable':(n.complete?'Estimated ':'Partial ')+round(n.totals.kcal)+' kcal'}. Selected portion: {n.perServing.kcal===undefined?'unavailable':(n.complete?'Estimated ':'Partial ')+round(n.perServing.kcal*portion)+' kcal'}.</p>
+ <div className="k-nutrient-grid">{Object.entries(nutrientNames).map(([k,label])=><div key={k}><small>{label}</small><strong>{val(k as Nutrient)}</strong><small>per serving · {n.counts[k as Nutrient]||0}/{n.totalIngredients} ingredients</small>{n.totals[k as Nutrient]!==undefined&&<small>Recipe total: {round(n.totals[k as Nutrient]!)} · portion: {round(n.perServing[k as Nutrient]!*portion)}</small>}</div>)}</div>
+ <details><summary>Ingredient breakdown and sources</summary>{n.breakdown.map((b,i)=><div className="k-source" key={i}><b>{b.ingredient}</b> · {b.grams===null?'weight unavailable':`${round(b.grams)} g`} · {b.values.kcal===undefined?'energy unavailable':`${round(b.values.kcal)} kcal`}<br/>{b.record?<a target="_blank" rel="noreferrer" href={`https://fdc.nal.usda.gov/food-details/${b.record.fdcId}/nutrients`}>{b.record.description} · USDA SR Legacy {b.record.version}</a>:'No verified matching composition record'}</div>)}</details></section>
+}
+function CookingMode({recipe,onExit,onLog,scope}:{recipe:Recipe;onExit:()=>void;onLog:()=>Promise<void>;scope:string}){
+ const [storedStep,setStep]=useLocal(scope+':step',0),[minutes,setMinutes]=useState(5),[end,setEnd]=useLocal<number|null>(scope+':timer',null),[now,setNow]=useState(Date.now()),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ useEffect(()=>{if(end===null)return;const t=setInterval(()=>setNow(Date.now()),250);return()=>clearInterval(t);},[end]);
+ useEffect(()=>{let lock:any;let closed=false;(navigator as any).wakeLock?.request('screen').then((l:any)=>{if(closed)l.release();else lock=l;}).catch(()=>{});return()=>{closed=true;lock?.release();if('speechSynthesis' in window)window.speechSynthesis.cancel();};},[]);
+ const step=Math.min(Math.max(0,storedStep),recipe.instructions.length-1);
+ const remaining=end===null?0:Math.max(0,Math.ceil((end-now)/1000));
+ return <div className="k-cooking" onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight')setStep(s=>Math.min(recipe.instructions.length-1,s+1));if(e.key==='ArrowLeft')setStep(s=>Math.max(0,s-1));}} tabIndex={0}>
+ <div className="k-line"><span className="k-tag">Cooking mode</span><button className="k-button" onClick={onExit}>Exit</button></div><h1>{recipe.title}</h1><p>Step {step+1} of {recipe.instructions.length}</p><progress aria-label="Cooking progress" value={step+1} max={recipe.instructions.length}/><div className="k-step">{recipe.instructions[step]}</div>
+ <details><summary>Ingredient quantities for {recipe.servings} servings</summary>{recipe.requiredIngredients?.map((i,n)=><p key={n}>{i.name} — {i.quantity}</p>)}</details>
+ <div className="k-line"><button className="k-button" disabled={step===0} onClick={()=>setStep(s=>s-1)}>Previous</button><button className="k-button" onClick={()=>{if('speechSynthesis' in window){window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(recipe.instructions[step]));}}} disabled={!('speechSynthesis' in window)}><Volume2 size={16}/> Read step</button><button className="k-button k-primary" disabled={step===recipe.instructions.length-1} onClick={()=>setStep(s=>s+1)}>Next step</button></div>
+ <div className="k-panel"><label>Timer minutes <input type="number" min={1} max={120} value={minutes} onChange={e=>setMinutes(Math.min(120,Math.max(1,+e.target.value)))}/></label><div className="k-line"><button className="k-button" onClick={()=>{setNow(Date.now());setEnd(Date.now()+minutes*60000);}}>Start timer</button><button className="k-button" onClick={()=>setEnd(null)} disabled={end===null}>Reset</button><b role="status">{end===null?'Not started':remaining===0?'Timer finished':`${Math.floor(remaining/60)}:${String(remaining%60).padStart(2,'0')}`}</b></div></div>
+ <div className="k-panel"><h3>Finished cooking?</h3><p>Logging is optional. Only the compatible, available pantry quantities shown in the recipe are deducted. Verify the actual quantities before confirming.</p><button disabled={busy} className="k-button k-primary" onClick={async()=>{setBusy(true);try{await onLog();try{localStorage.removeItem(scope+':step');localStorage.removeItem(scope+':timer');}catch{}setStep(0);setEnd(null);onExit();}catch(e){setError(e instanceof Error?e.message:'Unable to update pantry.');}finally{setBusy(false);}}}>Confirm cooking &amp; log pantry usage</button>{error&&<p role="alert">{error}</p>}</div>
+ </div>
+}
+export const RecipesScreen:React.FC<RecipesScreenProps>=({inventory,householdSize=2,dietaryPrefs=[],allergies=[],cuisinePrefs=[],onNavigate,onCookRecipe,onPlanRecipe,onAddShoppingItems,shoppingList=[],mealPlanItems=[],workspaceKey='guest',initialRecipeId,onInitialRecipeOpened})=>{
+ const key='haven-kitchen-v1:'+workspaceKey;
+ const [prefs,setPrefs]=useLocal(key+':prefs',initialPreferences);
+ const [saved,setSaved]=useLocal<string[]>(key+':saved',[]);
+ const [recent,setRecent]=useLocal<string[]>(key+':recent',[]);
+ const [leftoverHistory,setLeftoverHistory]=useLocal<LeftoverHistory>(key+':leftovers',{});
+ const safeCooked=verifiedLeftoverIds(inventory,leftoverHistory);
+ const safeSignature=[...safeCooked].sort().join('|');
+ const [logged,setLogged]=useLocal<{id:string;title:string;date:string;ingredients:Recipe['requiredIngredients'];servings:number;consumed:boolean}[]>(key+':cooked',[]);
+ const [discoveryMode,setDiscoveryMode]=useState('Indian');
+ const [section,setSection]=useState<Section>('Indian Kitchen'),[selected,setSelected]=useState<string|null>(null),[servings,setServings]=useState(householdSize),[query,setQuery]=useState(''),[debounced,setDebounced]=useState(''),[region,setRegion]=useState('All'),[mode,setMode]=useState(modes[0]),[page,setPage]=useState(1),[settings,setSettings]=useState(false),[cooking,setCooking]=useState(false),[checked,setChecked]=useState<string[]>([]),[day,setDay]=useState<DayOfWeek>('monday'),[slot,setSlot]=useState<MealSlot>('dinner'),[feedback,setFeedback]=useState(''),[busy,setBusy]=useState(false);
+ const [thaliIds,setThaliIds]=useState<string[]>(thaliTemplates.Karnataka),[leftover,setLeftover]=useState(''),[prepared,setPrepared]=useState(''),[stored,setStored]=useState(false);
+ const previousFocus=useRef<HTMLElement|null>(null);
+ useEffect(()=>{const t=setTimeout(()=>setDebounced(query),180);return()=>clearTimeout(t);},[query]);
+ useEffect(()=>setPage(1),[section,debounced,region,mode,prefs,servings]);
+ const exclusions=[...new Set([...allergies,...prefs.allergies])];
+ const all=useMemo(()=>recommendRecipes(inventory,{browseAll:true,householdSize:servings,dietaryPrefs:[...dietaryPrefs,...prefs.dietary],allergies:exclusions,cuisinePrefs,exclusions:prefs.exclusions.split(',').map(s=>s.trim()).filter(Boolean),maxCookingTime:prefs.maxTime,measures:prefs.measures,verifiedCookedIds:safeCooked}),[inventory,servings,dietaryPrefs,allergies,cuisinePrefs,prefs,leftoverHistory,safeSignature]);
+ const thali=useMemo(()=>makeThali(thaliIds.map(id=>all.find(r=>r.id===id)).filter((r):r is Recipe=>!!r),inventory,servings,prefs.measures,safeCooked),[thaliIds,all,inventory,servings,prefs.measures,leftoverHistory,safeSignature]);
+ const current=selected==='thali'?thali:all.find(r=>r.id===selected);
+ const catalog=all.filter(r=>section==='Indian Kitchen'?r.cuisine==='Indian':section==='Around the World'?r.cuisine!=='Indian':section==='Saved Recipes'?saved.includes(r.id):true);
+ const choices=[...new Set(catalog.map(r=>section==='Around the World'?r.cuisine:(r.region||r.cuisine||'Other')))].sort();
+ const selectedLeftover=inventory.find(i=>i.id===leftover);
+ const elapsed=Date.now()-new Date(prepared).getTime();
+ const eligibleLeftover=!!selectedLeftover&&safeCooked.has(selectedLeftover.id)&&selectedLeftover.storageLocation==='Fridge'&&selectedLeftover.status!=='expired'&&stored&&elapsed>=0&&elapsed<=((canonicalIngredient(selectedLeftover.name)==='cooked rice'?24:48)*3600000);
+ let shown=catalog.filter(r=>(region==='All'||(section==='Around the World'?r.cuisine:r.region||r.cuisine)===region)&&(!debounced||[r.title,r.cuisine,r.region,...(r.requiredIngredients||[]).map(i=>i.name)].some(v=>v?.toLowerCase().includes(debounced.toLowerCase())||canonicalIngredient(v||'')===canonicalIngredient(debounced))));
+ if(section==='Discover')shown=shown.filter(r=>r.cuisine==='Indian');
+ if(section==='Aaj Kya Banaye?'){
+   shown=shown.filter(r=>r.usedIngredients.length>0&&(discoveryMode==='Mixed'||(discoveryMode==='Indian'?r.cuisine==='Indian':r.cuisine!=='Indian')));
+   if(mode==='No-shopping meals')shown=shown.filter(r=>!r.missingIngredients.length);
+   if(mode==='Use ingredients expiring soon')shown=shown.filter(r=>r.expiringItemsUsed?.length);
+   if(mode==='Under 15 minutes')shown=shown.filter(r=>(r.totalTimeMins||0)<=15);
+   if(mode==='Under 30 minutes'||mode==='Quick weekday meals')shown=shown.filter(r=>(r.totalTimeMins||0)<=30);
+   if(mode==='Lunchbox ideas')shown=shown.filter(r=>r.mealSlots?.includes('lunch'));
+   if(mode==='Budget-friendly')shown=shown.map(r=>({r,c:estimateRecipeCost(r.requiredIngredients||[],inventory)})).filter(x=>x.c.total!==null&&x.c.covered===x.c.totalIngredients).sort((a,b)=>a.c.total!-b.c.total!).map(x=>x.r);
+   if(mode==='High protein')shown=shown.map(r=>({r,n:calculateNutrition(r.requiredIngredients||[],r.servings||1,prefs.measures)})).filter(x=>x.n.counts.protein===x.n.totalIngredients).sort((a,b)=>(b.n.perServing.protein||0)-(a.n.perServing.protein||0)).map(x=>x.r);
+   if(mode==='One-pot meals')shown=shown.filter(r=>['recipe-veg-pulao','kitchen-tomato-bath','kitchen-chicken-sukka','kitchen-rajma-masala','kitchen-kashmiri-haak','kitchen-mercimek-corbasi'].includes(r.id));
+   if(mode==='Comfort food')shown=shown.filter(r=>/dal|rice|pongal|kheer|soup|khichdi|curd/i.test(r.title));
+   if(mode==='Something new')shown=shown.filter(r=>!recent.includes(r.id));
+   if(mode==='Surprise me')shown=shown.slice(0,1);
+ }
+ if(section==='Second Serve')shown=eligibleLeftover?shown.filter(r=>r.requiredIngredients?.some(i=>canonicalIngredient(i.name)===canonicalIngredient(selectedLeftover!.name))):[];
+ const open=(id:string)=>{previousFocus.current=document.activeElement as HTMLElement;setSelected(id);setChecked([]);setFeedback('');setCooking(false);if(id!=='thali')setRecent(prev=>[id,...prev.filter(x=>x!==id)].slice(0,12));};
+ const close=()=>{setSelected(null);setCooking(false);setFeedback('');previousFocus.current?.focus();};
+ useEffect(()=>{if(initialRecipeId){if(all.some(r=>r.id===initialRecipeId))open(initialRecipeId);onInitialRecipeOpened?.();}},[initialRecipeId]);
+ useEffect(()=>{if(selected)document.getElementById('k-detail-close')?.focus();},[selected]);
+ const favorite=(id:string)=>setSaved(prev=>prev.includes(id)?prev.filter(x=>x!==id):[id,...prev]);
+ const changeSection=(s:Section)=>{setSection(s);setRegion('All');setQuery('');setPage(1);};
+ const toPlan=(recipe:Recipe):Omit<MealPlanItem,'id'>=>({dayOfWeek:day,mealSlot:slot,recipeId:recipe.id,recipeTitle:recipe.title,servings,baseServings:servings,ingredients:(recipe.requiredIngredients||[]).map(i=>({name:i.name,numericQuantity:i.numericQuantity||0,unit:i.unit||'pcs'}))});
+ const addMissing=async(recipe:Recipe)=>{if(!onAddShoppingItems)return;setBusy(true);setFeedback('');try{const diff=computeMealPlanShoppingDiff([{...toPlan(recipe),id:'preview'}],inventory,shoppingList,safeCooked);if(!diff.toAdd.length){setFeedback('All required quantities are in your pantry or open shopping list.');return;}await onAddShoppingItems(diff.toAdd.map(i=>({name:i.name,quantity:i.quantity,unit:i.unit,category:i.category,isAiSuggested:true,reason:i.reason})));setFeedback(`Added outstanding quantities for ${diff.toAdd.length} ingredients.`);}catch(e){setFeedback(e instanceof Error?e.message:'Unable to add ingredients.');}finally{setBusy(false);}};
+ const log=async()=>{if(!current)return;await onCookRecipe(current);setLogged(old=>[{id:crypto.randomUUID(),title:current.title,date:new Date().toISOString(),ingredients:current.requiredIngredients,servings:current.servings||1,consumed:false},...old]);};
+ const renderCard=(r:Recipe)=><article className="k-recipe" key={r.id}><div className="k-card-head"><span className="k-category"><Utensils size={14}/>{r.region||r.cuisine}</span><button aria-label={saved.includes(r.id)?`Unsave ${r.title}`:`Save ${r.title}`} aria-pressed={saved.includes(r.id)} className="k-icon" onClick={()=>favorite(r.id)}><Bookmark size={20} fill={saved.includes(r.id)?'currentColor':'none'}/></button></div><button className="k-recipe-title" onClick={()=>open(r.id)}><h3>{r.title}</h3><p>{r.description}</p></button><div className="k-line k-muted"><span><Clock size={13}/>{r.totalTimeMins} min</span><span>{r.dietaryType}</span></div><Nutrition recipe={r} prefs={prefs} compact/><div className="k-match"><progress aria-label={`${r.title} pantry match`} max={100} value={r.pantryUtilizationPct||0}/><span>{r.pantryUtilizationPct}% pantry</span></div><p className="k-muted">{r.missingIngredients.length} ingredients to check/buy{r.expiringItemsUsed?.length?' · uses dated stock':''}</p><button className="k-link" onClick={()=>open(r.id)}>View Details <ArrowRight size={15}/></button></article>;
+ const planNutrition=(items:MealPlanItem[])=>calculateNutrition(plannedIngredients(items),1,prefs.measures);
+ return <div className="kitchen-shell">
+ <header className="k-heading"><div><small>Kitchen Intelligence</small><h1>From pantry to plate.</h1><p>Indian at heart. Global by choice.</p></div><button className="k-button" aria-expanded={settings} onClick={()=>setSettings(!settings)}><Settings2 size={17}/>Preferences</button></header>
+ <nav aria-label="Kitchen sections" className="k-tabs">{sections.map(s=><button key={s} aria-pressed={section===s} className={section===s?'active':''} onClick={()=>changeSection(s)}>{s}</button>)}<button onClick={()=>onNavigate('meal-planner')}>Meal Planner</button></nav>
+ {settings&&<section className="k-panel"><h2>Kitchen Preferences</h2><p className="k-muted">Stored on this browser for this workspace; household allergies remain enforced separately.</p><div className="k-chips">{['Vegetarian','Vegan','Eggetarian','Pescatarian','Jain','No onion or garlic','Dairy-free','Gluten-free'].map(d=><button key={d} aria-pressed={prefs.dietary.includes(d)} onClick={()=>setPrefs({...prefs,dietary:prefs.dietary.includes(d)?prefs.dietary.filter(x=>x!==d):[...prefs.dietary,d]})}>{d}</button>)}</div><label>Ingredient exclusions (comma separated)<input value={prefs.exclusions} onChange={e=>setPrefs({...prefs,exclusions:e.target.value})}/></label><div className="k-line"><label>Cup (ml)<input type="number" min={50} max={1000} value={prefs.measures.cupMl} onChange={e=>setPrefs({...prefs,measures:{...prefs.measures,cupMl:Math.max(50,Math.min(1000,+e.target.value))}})}/></label><label>Katori (ml)<input type="number" min={50} max={1000} value={prefs.measures.katoriMl} onChange={e=>setPrefs({...prefs,measures:{...prefs.measures,katoriMl:Math.max(50,Math.min(1000,+e.target.value))}})}/></label></div><label className="k-check"><input type="checkbox" checked={prefs.hideNutrition} onChange={e=>setPrefs({...prefs,hideNutrition:e.target.checked})}/> Hide nutrition displays</label></section>}
+ <section className={'k-hero '+(section==='Around the World'?'world':'')}><div><span>{section==='Around the World'?'Explore beyond home':'Your kitchen, reimagined'}</span><h2>{section==='Around the World'?'A world of flavours':section==='Build My Thali'?'Make your plate your own':section==='Second Serve'?'Give leftovers a second life':section==='Aaj Kya Banaye?'?'Aaj kya banaye?':section==='Saved Recipes'?'Your favourites':section==='Nutrition Overview'?'Know your meals':'Indian Kitchen'}</h2><p>{section==='Around the World'?'Discover recipes by cuisine, with Indian-pantry adaptations clearly labelled.':section==='Build My Thali'?'Combine dishes and check your pantry before planning.':section==='Second Serve'?'Only use leftovers when their storage history is known.':section==='Nutrition Overview'?'Planned and explicitly logged meals are kept separate.':'Everyday regional cooking, guided by what is already at home.'}</p></div>{section==='Around the World'?<img loading="lazy" className="k-hero-photo" src="/kitchen/world-table.webp" alt="Illustrative international table with noodles, Greek salad and tacos"/>:section==='Second Serve'?<Leaf size={70}/>:['Indian Kitchen','Discover','Build My Thali'].includes(section)?<img loading="lazy" className="k-hero-photo" src="/kitchen/indian-table.webp" alt="Illustrative Indian table with rice, curries, breads and brass bowls"/>:<ChefHat size={70}/>}</section>
+ <div className="k-controls"><label><Search size={15}/> Search recipes<input placeholder="Try dosa, aloo, Karnataka…" value={query} onChange={e=>setQuery(e.target.value)}/></label><label>{section==='Around the World'?'Cuisine':'Region'}<select aria-label="Cuisine filter" value={region} onChange={e=>setRegion(e.target.value)}><option>All</option>{choices.map(c=><option key={c}>{c}</option>)}</select></label><label>Servings<input aria-label="Servings" type="number" min={1} max={12} value={servings} onChange={e=>setServings(Math.min(12,Math.max(1,+e.target.value)))}/></label><label>Max time<select value={prefs.maxTime} onChange={e=>setPrefs({...prefs,maxTime:+e.target.value})}>{[15,30,60,120].map(n=><option key={n} value={n}>{n} min</option>)}</select></label></div>
+ <div className="k-allergies"><b>Exclude allergies</b><div className="k-chips">{allergyOptions.map(a=><button key={a} aria-pressed={exclusions.includes(a)} disabled={allergies.includes(a)} onClick={()=>setPrefs({...prefs,allergies:prefs.allergies.includes(a)?prefs.allergies.filter(x=>x!==a):[...prefs.allergies,a]})}>{exclusions.includes(a)?'No '+a:a}</button>)}</div><small>Check packaged ingredient labels and cross-contact; exclusions cannot guarantee safety.</small></div>
+ {section==='Aaj Kya Banaye?'&&<section className="k-panel"><label>Recommendation mode<select value={mode} onChange={e=>setMode(e.target.value)}>{modes.map(m=><option key={m}>{m}</option>)}</select></label><label>Discovery<select value={discoveryMode} onChange={e=>setDiscoveryMode(e.target.value)}>{['Indian','International','Mixed'].map(x=><option key={x}>{x}</option>)}</select></label><p className="k-muted">Ranks fully available ingredient quantities first and then dated stock. Budget and protein modes only use complete estimates; dates are not food-safety guarantees.</p></section>}
+ {section==='Discover'&&<section className="k-panel"><h3>Recently viewed</h3><div className="k-chips">{recent.map(id=>all.find(r=>r.id===id)).filter(Boolean).map(r=><button key={r!.id} onClick={()=>open(r!.id)}>{r!.title}</button>)}</div><button className="k-link" onClick={()=>changeSection('Aaj Kya Banaye?')}>Find pantry matches <Sparkles size={15}/></button></section>}
+ {section==='Build My Thali'?<section className="k-panel"><h3>Build My Thali</h3><label>Regional collection<select onChange={e=>setThaliIds(thaliTemplates[e.target.value])} defaultValue="Karnataka">{Object.keys(thaliTemplates).map(t=><option key={t}>{t}</option>)}</select></label><div className="k-thali">{thaliIds.map((id,index)=><div className="k-thali-dish" key={index}><label>Dish {index+1}<select aria-label={`Dish ${index+1}`} value={id} onChange={e=>setThaliIds(old=>old.map((x,i)=>i===index?e.target.value:x))}><option value="">Choose dish</option>{all.filter(r=>r.cuisine==='Indian').map(r=><option key={r.id} value={r.id}>{r.title}</option>)}</select></label><button className="k-icon" aria-label={`Remove dish ${index+1}`} onClick={()=>setThaliIds(old=>old.filter((_,i)=>i!==index))}><X size={17}/></button></div>)}</div><div className="k-line"><button className="k-button" onClick={()=>setThaliIds([...thaliIds,''])}><Plus size={16}/>Add dish</button><button className="k-button k-primary" disabled={!thali.requiredIngredients?.length} onClick={()=>open('thali')}>Review thali</button></div><p>{thali.pantryUtilizationPct}% pantry match · {thali.missingIngredients.length} ingredients to check · up to {thali.totalTimeMins} minutes sequentially</p><Nutrition recipe={thali} prefs={prefs} compact/></section>:section==='Nutrition Overview'?<section className="k-panel"><h3>Planned week</h3>{!prefs.hideNutrition&&(()=>{const n=planNutrition(mealPlanItems);return <div className="k-muted">Week totals (estimates for recorded ingredient lines): {(['kcal','protein','carbs','fat','fibre'] as const).map(k=>n.totals[k]===undefined?nutrientNames[k]+': unavailable':nutrientNames[k]+': '+((n.counts[k]||0)<n.totalIngredients?'partial ':'')+round(n.totals[k]!)).join(' · ')}</div>})()}{prefs.hideNutrition?<p>Nutrition display is hidden.</p>:<><p className="k-muted">Planned food is not counted as consumed. Unknown ingredients or custom meals may be absent.</p>{days.map(d=>{const rows=mealPlanItems.filter(m=>m.dayOfWeek===d),n=planNutrition(rows);return <div className="k-source" key={d}><b className="capitalize">{d}</b> · {rows.length} meals · {n.totals.kcal===undefined?'energy unavailable':`${n.complete?'Estimated':'Partial estimate'} ${round(n.totals.kcal)} kcal`} · {n.covered}/{n.totalIngredients} ingredient records</div>;})}</>}<h3>Cooking history (this browser)</h3>{!prefs.hideNutrition&&(()=>{const n=calculateNutrition(logged.filter(l=>l.consumed).flatMap(l=>l.ingredients||[]),1,prefs.measures);return <p className="k-muted">Confirmed consumed meals (all recorded dates): {n.totals.kcal===undefined?'energy unavailable':(n.complete?'Estimated ':'Partial ')+round(n.totals.kcal)+' kcal'} · {n.totals.protein===undefined?'protein unavailable':round(n.totals.protein)+' g recorded protein'} · {n.covered}/{n.totalIngredients} lines covered.</p>})()}{logged.length===0?<p>No cooking has been explicitly logged.</p>:logged.map(l=><div key={l.id} className="k-source"><strong>{l.title}</strong><p>{new Date(l.date).toLocaleDateString()} · {l.consumed?'Consumed (confirmed)':'Prepared (not counted as consumed)'}</p><label className="k-check"><input type="checkbox" checked={l.consumed} onChange={e=>setLogged(old=>old.map(x=>x.id===l.id?{...x,consumed:e.target.checked}:x))}/> Confirm household meal consumed</label></div>)}</section>:<>{section==='Second Serve'&&<section className="k-panel"><label>Choose a cooked ingredient batch<select value={leftover} onChange={e=>{setLeftover(e.target.value);setStored(!!leftoverHistory[e.target.value]?.chilled);setPrepared(leftoverHistory[e.target.value]?.preparedAt||'');}}><option value="">Select refrigerated batch</option>{inventory.filter(i=>['cooked rice','cooked idli','cooked roti','cooked chickpeas','cooked dal','cooked black beans'].includes(canonicalIngredient(i.name))).map(i=><option key={i.id} value={i.id}>{i.name} · {i.quantity} {i.unit} · {i.storageLocation}</option>)}</select></label><label>Prepared date &amp; time<input type="datetime-local" value={prepared} onChange={e=>{setPrepared(e.target.value);setLeftoverHistory(old=>{const next={...old};delete next[leftover];return next;});}}/></label><label className="k-check"><input type="checkbox" checked={stored} onChange={e=>{setStored(e.target.checked);if(!e.target.checked)setLeftoverHistory(old=>{const next={...old};delete next[leftover];return next;});}}/> Promptly chilled within one hour, kept at 4°C or colder, never reheated and storage history verified.</label><button className="k-button" disabled={!selectedLeftover||!stored||!prepared} onClick={()=>{if(selectedLeftover)setLeftoverHistory(old=>({...old,[leftover]:{preparedAt:prepared,chilled:stored,batchName:selectedLeftover.name}}));}}>Save storage history</button><p className="k-muted">Conservative check: rice within 24 hours, other refrigerated leftovers within 48 hours; never reuse if unsure. Reheating does not make unsafe food safe. <a href="https://www.food.gov.uk/print/pdf/node/4286" target="_blank" rel="noreferrer">UK Food Standards Agency guidance</a>.</p>{!eligibleLeftover&&<p role="status">No safe-storage history confirmed. Suggestions are paused.</p>}</section>}<div className="k-line"><h2>{section==='Indian Kitchen'?'Explore regional favourites':section==='Around the World'?'Explore cuisines':'Recipes'}</h2><span className="k-muted" aria-live="polite">{shown.length} recipes</span></div>{shown.length?<div className="k-grid">{shown.slice(0,page*12).map(renderCard)}</div>:<div className="k-panel"><h3>No recipes match these filters.</h3><p className="k-muted">Try another region, pantry item or cooking time. Allergy exclusions stay active.</p><button className="k-button" onClick={()=>{setRegion('All');setQuery('');setPrefs({...prefs,maxTime:120});}}>Reset search</button></div>}{shown.length>page*12&&<button className="k-button k-more" onClick={()=>setPage(page+1)}>Show more recipes</button>}</>}
+ {current&&<div className="k-overlay" role="dialog" aria-modal="true" aria-label={current.title} onKeyDown={e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const q=[...e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),summary,a[href],[tabindex="0"]')];const first=q[0],last=q[q.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}}}><div className="k-detail"><button id="k-detail-close" className="k-icon k-close" aria-label="Close recipe" onClick={close}><X size={23}/></button>{cooking?<CookingMode scope={key+':cook:'+current.id+':'+servings} recipe={current} onExit={()=>setCooking(false)} onLog={async()=>{await log();close();}}/>:<><span className="k-tag">{current.region||current.cuisine}</span><h1>{current.title}</h1><p>{current.description}</p><div className="k-line"><label>Adjust servings<input type="number" min={1} max={12} value={servings} onChange={e=>setServings(Math.max(1,Math.min(12,+e.target.value)))}/></label><span>{current.totalTimeMins} min · {current.dietaryType}</span></div><section className="k-panel"><h3>Ingredient checklist</h3>{current.requiredIngredients?.map((i,n)=><label key={n} className="k-check k-ingredient"><input type="checkbox" checked={checked.includes(i.name+n)} onChange={()=>setChecked(old=>old.includes(i.name+n)?old.filter(x=>x!==i.name+n):[...old,i.name+n])}/><span>{i.name}</span><b>{i.quantity}</b></label>)}<h3>Missing quantities</h3><p className="k-muted">Tap water is a cooking utility, not a grocery inventory check.</p>{current.missingIngredients.length?current.missingIngredients.map((i,n)=><p key={n}>{i.name} · {i.quantity}</p>):<p>All checked ingredients available in compatible units. Confirm tap water, freshness and labels.</p>}<button className="k-button" disabled={busy||!onAddShoppingItems||!current.missingIngredients.length} onClick={()=>addMissing(current)}>Add missing to shopping list</button></section><section className="k-panel"><h3>Cooking instructions</h3><ol>{current.instructions.map((s,n)=><li key={n}>{s}</li>)}</ol><p className="k-muted">{current.source||'Original HAVEN recipes'} · timings exclude soaking and other resting periods when required.</p>{current.substitutions?.map((s,n)=><p key={n}><b>{s.ingredient}:</b> {s.alternative}. Review allergens and recalculate before using substitutions.</p>)}<p className="k-muted">Storage: refrigerate perishable cooked food promptly; verify labels, dates and storage before reusing. Rice requires particular care. Never use spoiled or uncertain leftovers. <a target="_blank" rel="noreferrer" href="https://www.food.gov.uk/print/pdf/node/4286">Food safety guidance</a>.</p><p className="k-muted">Allergens declared: {current.allergyWarnings?.join(', ')||'None listed'}. Always verify labels and preparation surfaces.</p></section><Nutrition recipe={current} prefs={prefs}/><section className="k-panel"><h3>Recorded price estimate</h3>{(()=>{const cost=estimateRecipeCost(current.requiredIngredients||[],inventory);return <p>{cost.total===null?'Unavailable — no matching recorded INR prices.':`${cost.covered===cost.totalIngredients?'Estimated':'Partial estimate'} ${money(cost.total)} total · ${money(cost.total/(current.servings||1))} per serving · ${cost.covered}/${cost.totalIngredients} ingredients priced`}</p>;})()}<small>Ingredient consumption estimate, not full-package checkout cost.</small></section><div className="k-panel"><h3>Add to meal planner</h3><div className="k-line"><label>Day<select value={day} onChange={e=>setDay(e.target.value as DayOfWeek)}>{days.map(d=><option key={d}>{d}</option>)}</select></label><label>Meal<select value={slot} onChange={e=>setSlot(e.target.value as MealSlot)}>{slots.map(s=><option key={s}>{s}</option>)}</select></label></div><button className="k-button" disabled={!onPlanRecipe||busy} onClick={async()=>{setBusy(true);try{await onPlanRecipe?.(current,day,slot);}catch(e){setFeedback(e instanceof Error?e.message:'Unable to plan meal');}finally{setBusy(false);}}}><CalendarPlus size={16}/>Add to meal planner</button></div><button className="k-button k-primary" onClick={()=>setCooking(true)}>{read(key+':cook:'+current.id+':'+servings+':step',0)>0?'Resume cooking mode':'Start cooking mode'} <ArrowRight size={16}/></button>{feedback&&<p role="status">{feedback}</p>}</>}</div></div>}
+ </div>
 };

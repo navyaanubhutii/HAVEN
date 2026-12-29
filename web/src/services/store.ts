@@ -1,3 +1,4 @@
+import {canonicalIngredient} from '../kitchen/ingredients';
 import { DuplicateCandidate, ExpirySource, ExpiryStatus, ExtractedScanItem, InventoryItem } from '../types';
 
 /** Return today's local calendar date as YYYY-MM-DD (avoids UTC offset drift). */
@@ -160,6 +161,9 @@ export function findPotentialDuplicates(
     if (normCand === normExist) {
       score += 5;
       reasons.push('Same product name');
+    } else if(canonicalIngredient(candidate.name)===canonicalIngredient(existing.name)) {
+      score+=4;
+      reasons.push('Recognized culinary ingredient alias — confirm product and batch');
     } else if (normCand.includes(normExist) || normExist.includes(normCand)) {
       score += 3;
       reasons.push('Similar product name');

@@ -11,15 +11,18 @@ interface HomeScreenProps {
   onSelectRecipe: (recipe: Recipe) => void;
 }
 
-const dayLabel = (days: number) => days < 0 ? 'Expired' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+const dayLabel = (days: number | null) =>
+  days === null ? 'Unknown' : days < 0 ? 'Expired' : days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   inventory, suggestedRecipe, isBackendOnline = true, onNavigate, onSelectRecipe
 }) => {
   const items = inventory.map(item => ({ ...item, ...computeDaysAndStatus(item.expiryDate) }));
-  const urgent = items.filter(item => item.daysRemaining <= 3).sort((a, b) => a.daysRemaining - b.daysRemaining);
+  const urgent = items
+    .filter((item): item is typeof item & { daysRemaining: number } => item.daysRemaining !== null && item.daysRemaining <= 3)
+    .sort((a, b) => a.daysRemaining - b.daysRemaining);
   const freshness = computePantryHealthScore(inventory);
-  const freshCount = items.filter(item => item.daysRemaining > 3).length;
+  const freshCount = items.filter(item => item.daysRemaining !== null && item.daysRemaining > 3).length;
   const nextToUse = urgent.filter(item => item.daysRemaining >= 0);
   const today = new Intl.DateTimeFormat('en-IN', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date());
   const greeting = new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 17 ? 'Good afternoon' : 'Good evening';
@@ -104,7 +107,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <div className="haven-section-heading"><div><p className="haven-section-kicker">AT YOUR FINGERTIPS</p><h2>Make space for better</h2></div></div>
         <div className="haven-actions">
           <button onClick={() => onNavigate('add-item')}><span className="haven-action-icon"><Plus size={23}/></span><span><strong>Add something</strong><small>Keep your pantry in sync</small></span><ArrowUpRight size={18}/></button>
-          <button onClick={() => onNavigate('scan')}><span className="haven-action-icon"><Camera size={22}/></span><span><strong>Scan a receipt</strong><small>Import from receipt text</small></span><ArrowUpRight size={18}/></button>
+          <button onClick={() => onNavigate('scan')}><span className="haven-action-icon"><Camera size={22}/></span><span><strong>Scan a receipt</strong><small>Photo, text, or CSV import</small></span><ArrowUpRight size={18}/></button>
           <button onClick={() => onNavigate('shopping')}><span className="haven-action-icon"><ShoppingBasket size={22}/></span><span><strong>Shopping list</strong><small>Only buy what you need</small></span><ArrowUpRight size={18}/></button>
           <button onClick={() => onNavigate('recipes')}><span className="haven-action-icon"><ChefHat size={22}/></span><span><strong>Find a recipe</strong><small>Cook with intention</small></span><ArrowUpRight size={18}/></button>
         </div>

@@ -11,6 +11,15 @@
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Outfit', sans-serif;
   }
+
+  :focus-visible {
+    outline: 2px solid #2E5B38;
+    outline-offset: 2px;
+  }
+
+  .dark :focus-visible {
+    outline-color: #9CBDA0;
+  }
 }
 
 /* Custom Scrollbar */
@@ -51,6 +60,7 @@
 /* HAVEN NEXT — an editorial, responsive home dashboard */
 :root { --haven-ink:#183429; --haven-moss:#244a38; --haven-cream:#f8f7f1; }
 body { background:var(--haven-cream); }
+.dark body { background:#121614; }
 .haven-dashboard { color:var(--haven-ink); max-width:1080px; margin:0 auto; padding:22px 0 0; }
 .haven-eyebrow, .haven-section-kicker, .haven-recipe-kicker { display:flex; align-items:center; gap:11px; font-size:10px; font-weight:800; letter-spacing:.19em; }
 .haven-eyebrow { color:#688073; margin-bottom:25px; }
@@ -184,4 +194,38 @@ body { background:var(--haven-cream); }
  .haven-actions small {font-size:9px;}
  .haven-actions button > svg {display:none;}
 }
-@media (prefers-reduced-motion: reduce) { .haven-dashboard * {animation:none!important;transition:none!important;} }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* HAVEN Vision editorial surface styling */
+.hv-shell {
+  max-width: 780px;
+  margin: 0 auto;
+}
+.hv-card {
+  background: #ffffff;
+  border: 1px solid #e0e8dc;
+  border-radius: 24px;
+  box-shadow: 0 12px 30px -24px rgba(23, 63, 48, 0.25);
+}
+.dark .hv-card {
+  background: #1a231e;
+  border-color: #2f3e34;
+  box-shadow: 0 12px 30px -24px rgba(0, 0, 0, 0.6);
+}
+.hv-hero-strip {
+  background: linear-gradient(135deg, #173f30 0%, #234e3b 100%);
+  color: #f8f7f1;
+  border-radius: 24px;
+  position: relative;
+  overflow: hidden;
+}
+.hv-step-pill {
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}

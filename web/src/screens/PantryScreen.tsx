@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { InventoryItem, ScreenType } from '../types';
+import { ALL_CATEGORIES, InventoryItem, ScreenType } from '../types';
 import { Search, Mic, Plus, Download, CheckCircle, Trash2, XCircle, Package, Sparkles } from 'lucide-react';
 import { exportPantryPDF } from '../services/pdf';
 
@@ -25,11 +25,14 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('All');
   const [isListening, setIsListening] = useState(false);
 
-  const categories = ['All', 'Dairy', 'Vegetables', 'Fruits', 'Grains', 'Snacks', 'Beverages', 'Bakery', 'Household'];
+  const categories = ['All', ...ALL_CATEGORIES];
 
   const filteredItems = inventory.filter((item) => {
     const matchesSearch = item.name.toLowerCase().includes(search.toLowerCase()) || item.category.toLowerCase().includes(search.toLowerCase());
-    const matchesCategory = selectedCategory === 'All' || item.category === selectedCategory;
+    const matchesCategory =
+      selectedCategory === 'All' ||
+      item.category === selectedCategory ||
+      (selectedCategory === 'Household Essentials' && item.category === 'Household');
     const matchesStatus =
       statusFilter === 'All' ||
       (statusFilter === 'Expiring' && (item.status === 'expiring_today' || item.status === 'expired')) ||
@@ -164,6 +167,7 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
             const isExpToday = item.status === 'expiring_today';
             const isUseSoon = item.status === 'use_soon';
             const isExpired = item.status === 'expired';
+            const isUnknown = item.status === 'unknown';
 
             return (
               <div
@@ -172,12 +176,12 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
               >
                 <div className="flex items-center gap-3">
                   <span className="text-base">
-                    {isExpired ? '🔴' : isExpToday ? '🔴' : isUseSoon ? '🟡' : '🟢'}
+                    {isExpired ? '🔴' : isExpToday ? '🔴' : isUseSoon ? '🟡' : isUnknown ? '⚪' : '🟢'}
                   </span>
                   <div>
                     <div className="flex items-center gap-2">
                       <h3 className="font-bold text-sm text-slate-900 dark:text-white">{item.name}</h3>
-                      {item.isEstimatedExpiry && (
+                      {(item.expirySource === 'estimated' || (!item.expirySource && item.isEstimatedExpiry)) && (
                         <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 font-medium flex items-center gap-0.5">
                           <Sparkles className="w-2.5 h-2.5 text-amber-500" />
                           <span>Estimated</span>
@@ -201,6 +205,8 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
                           ? 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300'
                           : isUseSoon
                           ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                          : isUnknown
+                          ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
                           : 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
                       }`}
                     >
@@ -208,11 +214,13 @@ export const PantryScreen: React.FC<PantryScreenProps> = ({
                         ? 'Expired'
                         : isExpToday
                         ? 'Expires today'
-                        : isUseSoon
-                        ? `${item.daysRemaining} days left`
+                        : isUseSoon && item.daysRemaining !== null
+                        ? `${item.daysRemaining} day${item.daysRemaining === 1 ? '' : 's'} left`
+                        : isUnknown
+                        ? 'Unknown'
                         : 'Fresh'}
                     </span>
-                    <div className="text-[10px] text-slate-400 mt-0.5">{item.expiryDate}</div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">{item.expiryDate || 'No date'}</div>
                   </div>
 
                   {/* Actions dropdown or quick buttons */}

@@ -44,11 +44,17 @@ interface ScanReviewScreenProps {
   warnings?: string[];
   method?: string;
   onNavigate: (screen: ScreenType) => void;
-  onConfirmAddToPantry: (operations: ScanCommitOperation[]) => {
-    addedCount: number;
-    combinedCount: number;
-    skippedCount: number;
-  };
+  onConfirmAddToPantry: (operations: ScanCommitOperation[]) =>
+    | {
+        addedCount: number;
+        combinedCount: number;
+        skippedCount: number;
+      }
+    | Promise<{
+        addedCount: number;
+        combinedCount: number;
+        skippedCount: number;
+      }>;
 }
 
 type ReviewStep = 'review' | 'confirm' | 'success';
@@ -270,10 +276,11 @@ export const ScanReviewScreen: React.FC<ScanReviewScreenProps> = ({
     setStep('confirm');
   };
 
-  const handleFinalCommit = () => {
+  const handleFinalCommit = async () => {
     if (committedRef.current || isCommitting) return;
     committedRef.current = true;
     setIsCommitting(true);
+    setFormError('');
 
     const operations: ScanCommitOperation[] = items.map((item, idx) => {
       const dups = duplicatesByIndex[idx] || [];
@@ -294,10 +301,21 @@ export const ScanReviewScreen: React.FC<ScanReviewScreenProps> = ({
       };
     });
 
-    const result = onConfirmAddToPantry(operations);
-    setCommitSummary(result);
-    setIsCommitting(false);
-    setStep('success');
+    try {
+      const result = await onConfirmAddToPantry(operations);
+      setCommitSummary(result);
+      setIsCommitting(false);
+      setStep('success');
+    } catch (err) {
+      committedRef.current = false;
+      setIsCommitting(false);
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to save items to your pantry. Nothing was lost — please retry.'
+      );
+      setStep('review');
+    }
   };
 
   // Empty state guard when user navigated to scan-review with nothing scanned

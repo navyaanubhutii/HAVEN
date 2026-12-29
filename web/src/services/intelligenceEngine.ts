@@ -1,0 +1,1066 @@
+import {
+  CopilotMessage,
+  HouseholdInsightHighlight,
+  InventoryItem,
+  MealPlanItem,
+  MealPlanShoppingDiff,
+  MealSlot,
+  PredictionReport,
+  Recipe,
+  RecipeIngredient,
+  ReplenishmentPrediction,
+  ShoppingItem,
+  WasteHistoryItem,
+} from '../types';
+import { addDaysToISO, computeDaysAndStatus, getLocalTodayISO, normalizeProductName } from './store';
+
+interface CuratedRecipeSeed {
+  id: string;
+  title: string;
+  description: string;
+  cuisine: string;
+  mealSlots: MealSlot[];
+  dietaryType: string;
+  dietaryTags: string[];
+  allergens: string[];
+  prepTimeMins: number;
+  cookTimeMins: number;
+  servings: number;
+  budgetTier: 'budget' | 'balanced' | 'premium';
+  primaryTargetIngredient: string;
+  ingredients: { name: string; aliases: string[]; quantity: number; unit: string }[];
+  substitutions: { ingredient: string; alternative: string }[];
+  instructions: string[];
+}
+
+const ALLERGEN_SYNONYMS: Record<string, string[]> = {
+  dairy: ['milk', 'curd', 'yogurt', 'dahi', 'paneer', 'butter', 'ghee', 'cheese', 'cream'],
+  gluten: ['wheat', 'atta', 'maida', 'bread', 'pasta', 'spaghetti', 'roti', 'sooji', 'rava'],
+  nuts: ['almond', 'cashew', 'walnut', 'pistachio', 'badam', 'kaju'],
+  peanuts: ['peanut', 'groundnut'],
+  egg: ['egg', 'eggs'],
+  soy: ['soy', 'soya', 'tofu'],
+  fish: ['fish', 'salmon', 'rohu', 'tuna'],
+  shellfish: ['prawn', 'shrimp', 'crab'],
+};
+
+export const CURATED_RECIPES: CuratedRecipeSeed[] = [
+  {
+    id: 'recipe-palak-paneer',
+    title: 'Homestyle Palak Paneer',
+    description: 'Velvety spiced spinach gravy with soft paneer cubes, ideal for rescuing fresh greens and dairy.',
+    cuisine: 'Indian',
+    mealSlots: ['lunch', 'dinner'],
+    dietaryType: 'Vegetarian',
+    dietaryTags: ['Vegetarian', 'Gluten-Free'],
+    allergens: ['dairy'],
+    prepTimeMins: 15,
+    cookTimeMins: 20,
+    servings: 3,
+    budgetTier: 'balanced',
+    primaryTargetIngredient: 'spinach',
+    ingredients: [
+      { name: 'Spinach', aliases: ['palak', 'baby spinach'], quantity: 250, unit: 'g' },
+      { name: 'Paneer', aliases: ['cottage cheese'], quantity: 200, unit: 'g' },
+      { name: 'Tomatoes', aliases: ['tomato'], quantity: 150, unit: 'g' },
+      { name: 'Garlic', aliases: ['garlic cloves'], quantity: 15, unit: 'g' },
+      { name: 'Cumin', aliases: ['jeera'], quantity: 1, unit: 'tsp' },
+    ],
+    substitutions: [
+      { ingredient: 'Paneer', alternative: 'Firm tofu (dairy-free)' },
+      { ingredient: 'Spinach', alternative: 'Methi or mustard greens' },
+    ],
+    instructions: [
+      'Blanch washed spinach leaves for 2 minutes, then blend into a smooth puree.',
+      'Sauté cumin and minced garlic in a pan, then cook chopped tomatoes until soft.',
+      'Stir in the spinach puree with turmeric and salt, simmering gently for 5 minutes.',
+      'Fold in paneer cubes and simmer 3 minutes before serving with roti or rice.',
+    ],
+  },
+  {
+    id: 'recipe-dal-tadka',
+    title: 'Yellow Dal Tadka',
+    description: 'Comforting tempered toor/moong dal with garlic, cumin, and tomatoes.',
+    cuisine: 'Indian',
+    mealSlots: ['lunch', 'dinner'],
+    dietaryType: 'Vegan',
+    dietaryTags: ['Vegan', 'Vegetarian', 'Gluten-Free', 'Jain'],
+    allergens: [],
+    prepTimeMins: 10,
+    cookTimeMins: 20,
+    servings: 3,
+    budgetTier: 'budget',
+    primaryTargetIngredient: 'dal',
+    ingredients: [
+      { name: 'Dal', aliases: ['toor dal', 'moong dal', 'lentils'], quantity: 200, unit: 'g' },
+      { name: 'Tomatoes', aliases: ['tomato'], quantity: 120, unit: 'g' },
+      { name: 'Garlic', aliases: ['garlic cloves'], quantity: 10, unit: 'g' },
+      { name: 'Turmeric', aliases: ['haldi'], quantity: 0.5, unit: 'tsp' },
+      { name: 'Cumin', aliases: ['jeera'], quantity: 1, unit: 'tsp' },
+    ],
+    substitutions: [{ ingredient: 'Toor Dal', alternative: 'Moong dal or masoor dal' }],
+    instructions: [
+      'Rinse dal and pressure-cook with turmeric and water until soft.',
+      'Temper cumin seeds, garlic, and chopped tomatoes in oil or ghee.',
+      'Pour tempering over cooked dal, simmer 3 minutes, and serve with rice.',
+    ],
+  },
+  {
+    id: 'recipe-veg-pulao',
+    title: 'Aromatic Vegetable Pulao',
+    description: 'One-pot basmati rice simmered with seasonal vegetables and whole spices.',
+    cuisine: 'Indian',
+    mealSlots: ['lunch', 'dinner'],
+    dietaryType: 'Vegan',
+    dietaryTags: ['Vegan', 'Vegetarian', 'Gluten-Free'],
+    allergens: [],
+    prepTimeMins: 15,
+    cookTimeMins: 20,
+    servings: 3,
+    budgetTier: 'budget',
+    primaryTargetIngredient: 'rice',
+    ingredients: [
+      { name: 'Rice', aliases: ['basmati rice', 'sona masoori'], quantity: 250, unit: 'g' },
+      { name: 'Tomatoes', aliases: ['tomato'], quantity: 100, unit: 'g' },
+      { name: 'Peas', aliases: ['green peas', 'matar'], quantity: 100, unit: 'g' },
+      { name: 'Onions', aliases: ['onion', 'pyaz'], quantity: 100, unit: 'g' },
+      { name: 'Cumin', aliases: ['jeera'], quantity: 1, unit: 'tsp' },
+    ],
+    substitutions: [{ ingredient: 'Green Peas', alternative: 'Chopped carrots, beans, or potatoes' }],
+    instructions: [
+      'Rinse and soak rice for 15 minutes.',
+      'Sauté cumin and sliced onions until golden, then add tomatoes and vegetables.',
+      'Stir in drained rice with 2x water, cover, and cook on low heat for 12 minutes.',
+    ],
+  },
+  {
+    id: 'recipe-masala-poha',
+    title: 'Kanda Batata Poha',
+    description: 'Light flattened-rice breakfast tempered with mustard seeds, onions, and turmeric.',
+    cuisine: 'Indian',
+    mealSlots: ['breakfast', 'snacks'],
+    dietaryType: 'Vegan',
+    dietaryTags: ['Vegan', 'Vegetarian', 'Gluten-Free'],
+    allergens: ['peanuts'],
+    prepTimeMins: 10,
+    cookTimeMins: 10,
+    servings: 2,
+    budgetTier: 'budget',
+    primaryTargetIngredient: 'poha',
+    ingredients: [
+      { name: 'Poha', aliases: ['flattened rice'], quantity: 150, unit: 'g' },
+      { name: 'Onions', aliases: ['onion'], quantity: 80, unit: 'g' },
+      { name: 'Potatoes', aliases: ['potato', 'aloo'], quantity: 100, unit: 'g' },
+      { name: 'Turmeric', aliases: ['haldi'], quantity: 0.5, unit: 'tsp' },
+      { name: 'Peanuts', aliases: ['groundnut'], quantity: 30, unit: 'g' },
+    ],
+    substitutions: [{ ingredient: 'Peanuts', alternative: 'Omit peanuts or use roasted chana dal' }],
+    instructions: [
+      'Rinse poha gently in a colander and set aside for 5 minutes.',
+      'Sauté peanuts, diced potatoes, and onions with turmeric until tender.',
+      'Fold in poha, steam covered for 2 minutes, and finish with lemon juice.',
+    ],
+  },
+  {
+    id: 'recipe-curd-rice',
+    title: 'Classic South Indian Curd Rice',
+    description: 'Cooling probiotic rice bowl perfect for rescuing curd and milk before expiry.',
+    cuisine: 'Indian',
+    mealSlots: ['lunch', 'dinner'],
+    dietaryType: 'Vegetarian',
+    dietaryTags: ['Vegetarian', 'Gluten-Free'],
+    allergens: ['dairy'],
+    prepTimeMins: 10,
+    cookTimeMins: 5,
+    servings: 2,
+    budgetTier: 'budget',
+    primaryTargetIngredient: 'curd',
+    ingredients: [
+      { name: 'Curd', aliases: ['dahi', 'yogurt'], quantity: 300, unit: 'g' },
+      { name: 'Rice', aliases: ['cooked rice'], quantity: 200, unit: 'g' },
+      { name: 'Milk', aliases: ['toned milk'], quantity: 50, unit: 'ml' },
+    ],
+    substitutions: [{ ingredient: 'Milk', alternative: 'Extra curd with a splash of water' }],
+    instructions: [
+      'Mash warm cooked rice gently and let it cool slightly.',
+      'Stir in fresh curd, milk, and salt until creamy.',
+      'Top with a tempering of mustard seeds and curry leaves.',
+    ],
+  },
+  {
+    id: 'recipe-paneer-bhurji',
+    title: 'Quick Masala Paneer Bhurji',
+    description: 'Spiced scrambled paneer with tomatoes and onions — ready in 15 minutes.',
+    cuisine: 'Indian',
+    mealSlots: ['breakfast', 'lunch', 'dinner'],
+    dietaryType: 'Vegetarian',
+    dietaryTags: ['Vegetarian', 'Gluten-Free'],
+    allergens: ['dairy'],
+    prepTimeMins: 5,
+    cookTimeMins: 10,
+    servings: 2,
+    budgetTier: 'balanced',
+    primaryTargetIngredient: 'paneer',
+    ingredients: [
+      { name: 'Paneer', aliases: ['cottage cheese'], quantity: 200, unit: 'g' },
+      { name: 'Tomatoes', aliases: ['tomato'], quantity: 100, unit: 'g' },
+      { name: 'Onions', aliases: ['onion'], quantity: 80, unit: 'g' },
+      { name: 'Turmeric', aliases: ['haldi'], quantity: 0.5, unit: 'tsp' },
+    ],
+    substitutions: [{ ingredient: 'Paneer', alternative: 'Crumbled tofu or boiled eggs' }],
+    instructions: [
+      'Sauté chopped onions and tomatoes with turmeric and cumin.',
+      'Crumble paneer directly into the pan and cook 4 minutes.',
+      'Serve hot with bread toast or chapati.',
+    ],
+  },
+  {
+    id: 'recipe-egg-curry',
+    title: 'Homestyle Indian Egg Curry',
+    description: 'Boiled eggs simmered in a fragrant tomato, onion, and garlic gravy.',
+    cuisine: 'Indian',
+    mealSlots: ['lunch', 'dinner'],
+    dietaryType: 'Non-Veg',
+    dietaryTags: ['Non-Veg', 'Gluten-Free'],
+    allergens: ['egg'],
+    prepTimeMins: 10,
+    cookTimeMins: 20,
+    servings: 2,
+    budgetTier: 'budget',
+    primaryTargetIngredient: 'eggs',
+    ingredients: [
+      { name: 'Eggs', aliases: ['egg', 'brown eggs'], quantity: 4, unit: 'pcs' },
+      { name: 'Tomatoes', aliases: ['tomato'], quantity: 150, unit: 'g' },
+      { name: 'Onions', aliases: ['onion'], quantity: 100, unit: 'g' },
+      { name: 'Garlic', aliases: ['garlic cloves'], quantity: 10, unit: 'g' },
+      { name: 'Turmeric', aliases: ['haldi'], quantity: 0.5, unit: 'tsp' },
+    ],
+    substitutions: [{ ingredient: 'Eggs', alternative: 'Roasted paneer cubes or potatoes' }],
+    instructions: [
+      'Boil and peel eggs, then lightly sear with a pinch of turmeric.',
+      'Cook sautéed onions, garlic, and tomatoes into a smooth spiced gravy.',
+      'Simmer eggs in the gravy for 5 minutes and serve with rice or roti.',
+    ],
+  },
+  {
+    id: 'recipe-spinach-pasta',
+    title: 'Creamy Garlic Spinach Pasta',
+    description: 'A 20-minute comfort pasta designed to use fresh spinach and milk before they expire.',
+    cuisine: 'Italian',
+    mealSlots: ['lunch', 'dinner'],
+    dietaryType: 'Vegetarian',
+    dietaryTags: ['Vegetarian'],
+    allergens: ['dairy', 'gluten'],
+    prepTimeMins: 10,
+    cookTimeMins: 12,
+    servings: 2,
+    budgetTier: 'balanced',
+    primaryTargetIngredient: 'spinach',
+    ingredients: [
+      { name: 'Spinach', aliases: ['baby spinach', 'palak'], quantity: 100, unit: 'g' },
+      { name: 'Milk', aliases: ['amul milk', 'toned milk', 't-special milk'], quantity: 250, unit: 'ml' },
+      { name: 'Garlic', aliases: ['garlic cloves'], quantity: 15, unit: 'g' },
+      { name: 'Pasta', aliases: ['spaghetti', 'penne', 'spaghetti pasta'], quantity: 200, unit: 'g' },
+    ],
+    substitutions: [
+      { ingredient: 'Pasta', alternative: 'Gluten-free rice pasta' },
+      { ingredient: 'Milk', alternative: 'Oat or soy milk' },
+    ],
+    instructions: [
+      'Boil pasta in salted water until al dente (8-10 mins).',
+      'Sauté minced garlic in olive oil until fragrant, then wilt spinach leaves.',
+      'Pour in milk, simmer gently, and toss with cooked pasta and black pepper.',
+    ],
+  },
+  {
+    id: 'recipe-tomato-soup',
+    title: 'Roasted Tomato & Garlic Soup',
+    description: 'Rich, comforting soup that rescues ripe tomatoes and bread before they soften.',
+    cuisine: 'Continental',
+    mealSlots: ['lunch', 'dinner', 'snacks'],
+    dietaryType: 'Vegan',
+    dietaryTags: ['Vegan', 'Vegetarian'],
+    allergens: ['gluten'],
+    prepTimeMins: 10,
+    cookTimeMins: 20,
+    servings: 2,
+    budgetTier: 'budget',
+    primaryTargetIngredient: 'tomatoes',
+    ingredients: [
+      { name: 'Tomatoes', aliases: ['hybrid tomatoes', 'tomato'], quantity: 400, unit: 'g' },
+      { name: 'Garlic', aliases: ['garlic cloves'], quantity: 20, unit: 'g' },
+      { name: 'Bread', aliases: ['whole wheat bread'], quantity: 2, unit: 'pcs' },
+    ],
+    substitutions: [{ ingredient: 'Bread', alternative: 'Omit croutons for gluten-free' }],
+    instructions: [
+      'Simmer or roast halved tomatoes and garlic until soft.',
+      'Blend until smooth and season with black pepper and salt.',
+      'Serve warm with toasted bread cubes.',
+    ],
+  },
+  {
+    id: 'recipe-masala-omelette',
+    title: 'Indian Masala Omelette & Toast',
+    description: 'Protein-rich 10-minute breakfast using eggs, onions, tomatoes, and bread.',
+    cuisine: 'Indian',
+    mealSlots: ['breakfast', 'snacks'],
+    dietaryType: 'Non-Veg',
+    dietaryTags: ['Non-Veg'],
+    allergens: ['egg', 'gluten'],
+    prepTimeMins: 5,
+    cookTimeMins: 5,
+    servings: 1,
+    budgetTier: 'budget',
+    primaryTargetIngredient: 'eggs',
+    ingredients: [
+      { name: 'Eggs', aliases: ['egg', 'brown eggs'], quantity: 2, unit: 'pcs' },
+      { name: 'Onions', aliases: ['onion'], quantity: 40, unit: 'g' },
+      { name: 'Tomatoes', aliases: ['tomato'], quantity: 40, unit: 'g' },
+      { name: 'Bread', aliases: ['whole wheat bread'], quantity: 2, unit: 'pcs' },
+    ],
+    substitutions: [{ ingredient: 'Bread', alternative: 'Serve with roti or omit for gluten-free' }],
+    instructions: [
+      'Whisk eggs with finely chopped onions, tomatoes, turmeric, and salt.',
+      'Cook in a lightly oiled skillet for 2-3 minutes per side.',
+      'Serve alongside toasted bread.',
+    ],
+  },
+];
+
+function scaleQty(qty: number, baseServings: number, targetServings: number): number {
+  if (baseServings <= 0 || targetServings <= 0) return Math.round(qty * 100) / 100;
+  return Math.round(qty * (targetServings / baseServings) * 100) / 100;
+}
+
+function formatQty(qty: number, unit: string): string {
+  const clean = Math.abs(qty - Math.round(qty)) < 1e-6 ? String(Math.round(qty)) : String(qty);
+  return `${clean} ${unit}`.trim();
+}
+
+function ingredientMatchesInventory(ing: { name: string; aliases: string[] }, invNorm: string): boolean {
+  const candidates = [normalizeProductName(ing.name), ...ing.aliases.map((a) => normalizeProductName(a))].filter(Boolean);
+  return candidates.some((c) => c === invNorm || c.includes(invNorm) || invNorm.includes(c));
+}
+
+function hasAllergyConflict(recipe: CuratedRecipeSeed, allergies: string[]): boolean {
+  if (!allergies.length) return false;
+  const lower = allergies.map((a) => a.trim().toLowerCase()).filter(Boolean);
+  const ingText = recipe.ingredients.map((i) => i.name.toLowerCase()).join(' ');
+  return lower.some((allergy) => {
+    if (recipe.allergens.includes(allergy)) return true;
+    const syns = ALLERGEN_SYNONYMS[allergy] || [allergy];
+    return syns.some((s) => ingText.includes(s));
+  });
+}
+
+function isDietaryCompatible(recipe: CuratedRecipeSeed, dietaryPrefs: string[]): boolean {
+  if (!dietaryPrefs.length) return true;
+  const prefs = new Set(dietaryPrefs.map((p) => p.trim().toLowerCase()).filter(Boolean));
+  if (prefs.size === 0 || prefs.has('non-veg')) return true;
+  const tags = new Set(recipe.dietaryTags.map((t) => t.toLowerCase()));
+  const rType = recipe.dietaryType.toLowerCase();
+  if (prefs.has('vegan') && !tags.has('vegan') && rType !== 'vegan') return false;
+  if (prefs.has('vegetarian') && rType === 'non-veg') return false;
+  if (prefs.has('jain') && !tags.has('jain')) return false;
+  if (prefs.has('gluten-free') && !tags.has('gluten-free')) return false;
+  return true;
+}
+
+export interface RecipeRecommendationOptions {
+  dietaryPrefs?: string[];
+  allergies?: string[];
+  maxCookingTime?: number | null;
+  householdSize?: number;
+  cuisinePrefs?: string[];
+  budgetPreference?: 'budget' | 'balanced' | 'premium';
+}
+
+export function recommendRecipes(
+  inventory: InventoryItem[],
+  options: RecipeRecommendationOptions = {}
+): Recipe[] {
+  const dietaryPrefs = options.dietaryPrefs || [];
+  const allergies = options.allergies || [];
+  const cuisinePrefs = (options.cuisinePrefs || []).map((c) => c.trim().toLowerCase()).filter(Boolean);
+  const targetServings = Math.max(1, Math.min(12, options.householdSize || 2));
+
+  // Strictly exclude expired inventory items
+  const usable = inventory
+    .map((item) => ({
+      ...item,
+      ...computeDaysAndStatus(item.expiryDate),
+      normName: normalizeProductName(item.name),
+    }))
+    .filter((item) => item.status !== 'expired' && item.quantity > 0);
+
+  if (usable.length === 0) return [];
+
+  const scored: { recipe: Recipe; sortTuple: [number, number, number, number] }[] = [];
+
+  for (const rec of CURATED_RECIPES) {
+    if (hasAllergyConflict(rec, allergies)) continue;
+    const totalTime = rec.prepTimeMins + rec.cookTimeMins;
+    if (options.maxCookingTime && options.maxCookingTime > 0 && totalTime > options.maxCookingTime) continue;
+    if (dietaryPrefs.length && !isDietaryCompatible(rec, dietaryPrefs)) continue;
+
+    const requiredIngredients: RecipeIngredient[] = [];
+    const usedIngredients: RecipeIngredient[] = [];
+    const missingIngredients: RecipeIngredient[] = [];
+    const expiringUsed = new Set<string>();
+
+    for (const ing of rec.ingredients) {
+      const scaledQty = scaleQty(ing.quantity, rec.servings, targetServings);
+      const req: RecipeIngredient = {
+        name: ing.name,
+        quantity: formatQty(scaledQty, ing.unit),
+        numericQuantity: scaledQty,
+        unit: ing.unit,
+      };
+      requiredIngredients.push(req);
+
+      const matches = usable
+        .filter((inv) => ingredientMatchesInventory(ing, inv.normName))
+        .sort((a, b) => (a.daysRemaining ?? 999) - (b.daysRemaining ?? 999));
+
+      if (matches.length > 0) {
+        const best = matches[0];
+        usedIngredients.push({
+          ...req,
+          pantryItem: best.name,
+          pantryQuantity: `${best.quantity} ${best.unit}`,
+          status: best.status,
+        });
+        if (best.status === 'expiring_today' || best.status === 'use_soon') {
+          expiringUsed.add(best.name);
+        }
+      } else {
+        missingIngredients.push(req);
+      }
+    }
+
+    if (usedIngredients.length === 0) continue;
+
+    const availabilityRatio = usedIngredients.length / requiredIngredients.length;
+    const pantryUtilizationPct = Math.round(availabilityRatio * 100);
+    const expiringBonus = Math.min(30, expiringUsed.size * 15);
+    const cuisineBonus = cuisinePrefs.includes(rec.cuisine.toLowerCase()) ? 6 : 0;
+    const budgetBonus = options.budgetPreference && rec.budgetTier === options.budgetPreference ? 4 : 0;
+    const timePenalty = Math.max(0, (totalTime - 25) * 0.25);
+    const matchScore = Math.round(
+      Math.min(100, Math.max(10, availabilityRatio * 65 + expiringBonus + cuisineBonus + budgetBonus - timePenalty))
+    );
+
+    const rankingReasons = [`${usedIngredients.length} of ${requiredIngredients.length} ingredients in pantry`];
+    if (expiringUsed.size > 0) rankingReasons.push(`Uses expiring stock: ${[...expiringUsed].join(', ')}`);
+    if (missingIngredients.length === 0) rankingReasons.push('Ready to cook with zero extra shopping');
+
+    scored.push({
+      recipe: {
+        id: rec.id,
+        title: rec.title,
+        description: rec.description,
+        cuisine: rec.cuisine,
+        mealSlots: rec.mealSlots,
+        prepTimeMins: rec.prepTimeMins,
+        cookTimeMins: rec.cookTimeMins,
+        totalTimeMins: totalTime,
+        servings: targetServings,
+        dietaryType: rec.dietaryType,
+        dietaryTags: rec.dietaryTags,
+        budgetTier: rec.budgetTier,
+        primaryTargetIngredient: rec.primaryTargetIngredient,
+        requiredIngredients,
+        usedIngredients,
+        missingIngredients,
+        instructions: rec.instructions,
+        substitutions: rec.substitutions,
+        allergyWarnings: rec.allergens,
+        pantryUtilizationPct,
+        expiringItemsUsed: [...expiringUsed],
+        rankingReasons,
+        wasteReductionScore: matchScore,
+        matchScore,
+      },
+      sortTuple: [availabilityRatio, expiringUsed.size, pantryUtilizationPct, -totalTime],
+    });
+  }
+
+  scored.sort((a, b) => {
+    for (let i = 0; i < 4; i++) {
+      if (b.sortTuple[i] !== a.sortTuple[i]) return b.sortTuple[i] - a.sortTuple[i];
+    }
+    return 0;
+  });
+
+  return scored.map((s) => s.recipe);
+}
+
+const UNIT_BASE: Record<string, { base: string; factor: number }> = {
+  g: { base: 'g', factor: 1 },
+  kg: { base: 'g', factor: 1000 },
+  ml: { base: 'ml', factor: 1 },
+  l: { base: 'ml', factor: 1000 },
+  pcs: { base: 'pcs', factor: 1 },
+  pack: { base: 'pack', factor: 1 },
+  tsp: { base: 'tsp', factor: 1 },
+  tbsp: { base: 'tbsp', factor: 1 },
+};
+
+function toBase(qty: number, unit: string): { base: string; qty: number } {
+  const conv = UNIT_BASE[(unit || 'pcs').trim().toLowerCase()];
+  return conv ? { base: conv.base, qty: qty * conv.factor } : { base: unit.toLowerCase(), qty };
+}
+
+function fromBase(qty: number, base: string): { qty: number; unit: string } {
+  if (base === 'g' && qty >= 1000) return { qty: Math.round((qty / 1000) * 100) / 100, unit: 'kg' };
+  if (base === 'ml' && qty >= 1000) return { qty: Math.round((qty / 1000) * 100) / 100, unit: 'L' };
+  return { qty: Math.round(qty * 100) / 100, unit: base };
+}
+
+export function computeMealPlanShoppingDiff(
+  mealItems: MealPlanItem[],
+  inventory: InventoryItem[],
+  existingShopping: ShoppingItem[]
+): MealPlanShoppingDiff {
+  const aggregated = new Map<
+    string,
+    { name: string; norm: string; baseUnit: string; requiredBase: number; meals: Set<string> }
+  >();
+
+  for (const meal of mealItems) {
+    const scale = meal.baseServings && meal.baseServings > 0 ? meal.servings / meal.baseServings : 1;
+    for (const ing of meal.ingredients) {
+      const norm = normalizeProductName(ing.name) || ing.name.toLowerCase();
+      const { base, qty } = toBase((ing.numericQuantity || 1) * scale, ing.unit || 'pcs');
+      const key = `${norm}::${base}`;
+      const existing = aggregated.get(key) || {
+        name: ing.name,
+        norm,
+        baseUnit: base,
+        requiredBase: 0,
+        meals: new Set<string>(),
+      };
+      existing.requiredBase += qty;
+      existing.meals.add(meal.recipeTitle);
+      aggregated.set(key, existing);
+    }
+  }
+
+  const activeInventory = inventory
+    .map((item) => ({ ...item, ...computeDaysAndStatus(item.expiryDate), norm: normalizeProductName(item.name) }))
+    .filter((item) => item.status !== 'expired' && item.quantity > 0);
+
+  const pendingShopNorms = existingShopping
+    .filter((s) => !s.isCompleted)
+    .map((s) => normalizeProductName(s.name))
+    .filter(Boolean);
+
+  const toAdd: MealPlanShoppingDiff['toAdd'] = [];
+  const alreadyInPantry: MealPlanShoppingDiff['alreadyInPantry'] = [];
+  const alreadyOnShoppingList: MealPlanShoppingDiff['alreadyOnShoppingList'] = [];
+
+  for (const entry of aggregated.values()) {
+    let pantryAvailBase = 0;
+    for (const inv of activeInventory) {
+      if (inv.norm === entry.norm || inv.norm.includes(entry.norm) || entry.norm.includes(inv.norm)) {
+        const conv = toBase(inv.quantity, inv.unit);
+        if (conv.base === entry.baseUnit) pantryAvailBase += conv.qty;
+      }
+    }
+
+    const req = fromBase(entry.requiredBase, entry.baseUnit);
+    const missingBase = Math.max(0, entry.requiredBase - pantryAvailBase);
+
+    if (missingBase <= 0.01) {
+      alreadyInPantry.push({
+        name: entry.name,
+        requiredQuantity: req.qty,
+        unit: req.unit,
+        meals: [...entry.meals],
+      });
+      continue;
+    }
+
+    const miss = fromBase(missingBase, entry.baseUnit);
+    if (pendingShopNorms.some((sn) => sn === entry.norm || sn.includes(entry.norm) || entry.norm.includes(sn))) {
+      alreadyOnShoppingList.push({
+        name: entry.name,
+        missingQuantity: miss.qty,
+        unit: miss.unit,
+        meals: [...entry.meals],
+      });
+      continue;
+    }
+
+    toAdd.push({
+      name: entry.name,
+      category: 'Other',
+      quantity: miss.qty,
+      unit: miss.unit,
+      isEstimatedQuantity: true,
+      reason: `Planned for ${[...entry.meals].join(', ')} (estimated after pantry check)`,
+      meals: [...entry.meals],
+    });
+  }
+
+  return {
+    toAdd,
+    alreadyInPantry,
+    alreadyOnShoppingList,
+    overlapIngredientsCount: [...aggregated.values()].filter((v) => v.meals.size > 1).length,
+  };
+}
+
+export function computeReplenishmentPredictions(
+  inventory: InventoryItem[],
+  wasteHistory: WasteHistoryItem[]
+): PredictionReport {
+  const today = getLocalTodayISO();
+  const pantryMap = new Map<
+    string,
+    { displayName: string; category: string; activeQty: number; unit: string; batchCount: number; soonestDays: number | null; purchaseDates: string[] }
+  >();
+
+  for (const item of inventory) {
+    const norm = normalizeProductName(item.name) || item.name.toLowerCase();
+    const { status, daysRemaining } = computeDaysAndStatus(item.expiryDate);
+    const cur = pantryMap.get(norm) || {
+      displayName: item.name,
+      category: item.category,
+      activeQty: 0,
+      unit: item.unit,
+      batchCount: 0,
+      soonestDays: null,
+      purchaseDates: [],
+    };
+    if (status !== 'expired') {
+      cur.activeQty += item.quantity;
+      cur.batchCount += 1;
+      if (daysRemaining !== null && (cur.soonestDays === null || daysRemaining < cur.soonestDays)) {
+        cur.soonestDays = daysRemaining;
+      }
+    }
+    if (item.purchaseDate) cur.purchaseDates.push(item.purchaseDate);
+    pantryMap.set(norm, cur);
+  }
+
+  const histMap = new Map<
+    string,
+    { displayName: string; category: string; unit: string; consumedCount: number; wastedCount: number; consumedQty: number; wastedQty: number; dates: string[] }
+  >();
+
+  for (const ev of wasteHistory) {
+    const norm = normalizeProductName(ev.itemName) || ev.itemName.toLowerCase();
+    const cur = histMap.get(norm) || {
+      displayName: ev.itemName,
+      category: ev.category,
+      unit: ev.unit,
+      consumedCount: 0,
+      wastedCount: 0,
+      consumedQty: 0,
+      wastedQty: 0,
+      dates: [],
+    };
+    if (ev.actionType === 'used_before_expiry') {
+      cur.consumedCount += 1;
+      cur.consumedQty += ev.quantity;
+    } else {
+      cur.wastedCount += 1;
+      cur.wastedQty += ev.quantity;
+    }
+    if (ev.loggedAt) cur.dates.push(ev.loggedAt.slice(0, 10));
+    histMap.set(norm, cur);
+  }
+
+  if (pantryMap.size === 0 && wasteHistory.length === 0) {
+    return {
+      dataSufficiency: 'insufficient',
+      message: 'Not enough household inventory or consumption history yet. Add items or log usage to unlock predictions.',
+      predictions: [],
+      frequentlyPurchased: [],
+      frequentlyWasted: [],
+      overbuyingAlerts: [],
+      totalHistoryEvents: 0,
+    };
+  }
+
+  const allNorms = new Set([...pantryMap.keys(), ...histMap.keys()]);
+  const predictions: ReplenishmentPrediction[] = [];
+  const frequentlyPurchased: PredictionReport['frequentlyPurchased'] = [];
+  const frequentlyWasted: PredictionReport['frequentlyWasted'] = [];
+  const overbuyingAlerts: PredictionReport['overbuyingAlerts'] = [];
+
+  for (const norm of allNorms) {
+    const pantry = pantryMap.get(norm);
+    const hist = histMap.get(norm);
+    const displayName = pantry?.displayName || hist?.displayName || norm;
+    const category = pantry?.category || hist?.category || 'Other';
+    const unit = pantry?.unit || hist?.unit || 'pcs';
+    const activeQty = Math.round((pantry?.activeQty || 0) * 100) / 100;
+    const purchasedCount = pantry?.purchaseDates.length || 0;
+    const consumedCount = hist?.consumedCount || 0;
+    const wastedCount = hist?.wastedCount || 0;
+
+    if (purchasedCount >= 2) {
+      frequentlyPurchased.push({ displayName, name: displayName, category, purchaseCount: purchasedCount, activeQuantity: activeQty, unit } as any);
+    }
+    if (wastedCount >= 1) {
+      frequentlyWasted.push({
+        name: displayName,
+        category,
+        wastedCount,
+        wastedQuantity: Math.round((hist?.wastedQty || 0) * 100) / 100,
+        unit,
+      });
+    }
+    if (((pantry?.batchCount || 0) >= 2 && wastedCount >= 1) || (wastedCount >= 2 && wastedCount > consumedCount)) {
+      overbuyingAlerts.push({
+        name: displayName,
+        reason:
+          (pantry?.batchCount || 0) >= 2 && wastedCount >= 1
+            ? `${pantry?.batchCount} active batches in pantry with ${wastedCount} wasted event(s).`
+            : `Wasted ${wastedCount} time(s) vs consumed ${consumedCount} time(s).`,
+        suggestion: 'Consider buying a smaller pack size on your next trip.',
+      });
+    }
+
+    if (consumedCount >= 2 && hist && hist.consumedQty > 0) {
+      const sortedDates = [...hist.dates].sort();
+      const firstMs = new Date(sortedDates[0] || today).getTime();
+      const lastMs = new Date(sortedDates[sortedDates.length - 1] || today).getTime();
+      const spanDays = Math.max(7, Math.round((lastMs - firstMs) / 86400000) + 1);
+      const dailyRate = hist.consumedQty / spanDays;
+      const estDays = Math.max(0, Math.round(activeQty / dailyRate));
+      predictions.push({
+        name: displayName,
+        normalizedName: norm,
+        category,
+        prediction: estDays === 0 ? 'Out of stock — restock suggested' : `Estimated to run out in ~${estDays} day(s)`,
+        estimatedDaysUntilRunout: estDays,
+        recommendedShoppingDate: addDaysToISO(today, Math.max(0, estDays - 1)),
+        suggestedQuantity: Math.round(Math.max(1, dailyRate * 7) * 100) / 100,
+        unit,
+        confidence: consumedCount >= 4 ? 'high' : 'medium',
+        dataSufficiency: consumedCount >= 3 ? 'sufficient' : 'limited',
+        supportingData: { currentQuantity: activeQty, purchasedCount, consumedCount, wastedCount },
+        explanation: `Based on ${consumedCount} consumption events (~${Math.round(dailyRate * 100) / 100} ${unit}/day) and ${activeQty} ${unit} in pantry.`,
+      });
+    } else if (pantry && pantry.soonestDays !== null && pantry.soonestDays <= 2 && activeQty > 0) {
+      predictions.push({
+        name: displayName,
+        normalizedName: norm,
+        category,
+        prediction: `Current batch expires in ${Math.max(0, pantry.soonestDays)} day(s)`,
+        estimatedDaysUntilRunout: Math.max(0, pantry.soonestDays),
+        recommendedShoppingDate: addDaysToISO(today, Math.max(0, pantry.soonestDays)),
+        suggestedQuantity: activeQty,
+        unit,
+        confidence: 'low',
+        dataSufficiency: 'limited',
+        supportingData: { currentQuantity: activeQty, purchasedCount, consumedCount, wastedCount },
+        explanation: `Limited consumption history (${consumedCount} events); flagged because current batch expires soon.`,
+      });
+    }
+  }
+
+  predictions.sort((a, b) => (a.estimatedDaysUntilRunout ?? 999) - (b.estimatedDaysUntilRunout ?? 999));
+  frequentlyWasted.sort((a, b) => b.wastedCount - a.wastedCount);
+
+  const overall: PredictionReport['dataSufficiency'] =
+    wasteHistory.length >= 5 ? 'sufficient' : wasteHistory.length >= 1 || pantryMap.size >= 1 ? 'limited' : 'insufficient';
+
+  return {
+    dataSufficiency: overall,
+    message:
+      overall === 'sufficient'
+        ? 'Predictions derived from logged household purchases, consumption, and pantry stock.'
+        : 'Limited consumption history — predictions are conservative and improve as you log usage.',
+    predictions,
+    frequentlyPurchased,
+    frequentlyWasted,
+    overbuyingAlerts,
+    totalHistoryEvents: wasteHistory.length,
+  };
+}
+
+export function answerCopilotLocally(params: {
+  question: string;
+  inventory: InventoryItem[];
+  shoppingList: ShoppingItem[];
+  mealPlanItems: MealPlanItem[];
+  wasteHistory: WasteHistoryItem[];
+  dietaryPrefs?: string[];
+  allergies?: string[];
+  householdSize?: number;
+}): Omit<CopilotMessage, 'id' | 'role' | 'createdAt'> {
+  const q = params.question.trim();
+  const ql = q.toLowerCase();
+  const items = params.inventory.map((i) => ({ ...i, ...computeDaysAndStatus(i.expiryDate) }));
+
+  if (ql.includes('expir') || ql.includes('use soon') || ql.includes('spoil')) {
+    const days = ql.includes('week') ? 7 : 3;
+    const exp = items
+      .filter((i) => i.daysRemaining !== null && i.daysRemaining <= days)
+      .sort((a, b) => (a.daysRemaining ?? 999) - (b.daysRemaining ?? 999));
+    return {
+      content:
+        exp.length === 0
+          ? `Verified household check: No pantry items are expiring within the next ${days} days.`
+          : `Verified pantry items expiring within ${days} days:\n` +
+            exp
+              .slice(0, 6)
+              .map(
+                (e) =>
+                  `• ${e.name} (${e.quantity} ${e.unit}, ${e.storageLocation}) — ${
+                    (e.daysRemaining ?? 0) < 0
+                      ? 'expired'
+                      : e.daysRemaining === 0
+                        ? 'expires today'
+                        : `in ${e.daysRemaining} day(s)`
+                  }`
+              )
+              .join('\n'),
+      claimType: 'verified_household',
+      toolsUsed: ['lookup_expiring'],
+      provider: 'deterministic_rule_engine',
+      llmActive: false,
+    };
+  }
+
+  if (ql.includes('waste') || ql.includes('throw away') || ql.includes('threw away') || ql.includes('discard')) {
+    const wasted = params.wasteHistory.filter((w) => w.actionType === 'wasted');
+    const rescued = params.wasteHistory.filter((w) => w.actionType === 'used_before_expiry');
+    if (params.wasteHistory.length === 0) {
+      return {
+        content: 'Calculated analytics: No consumption or waste events have been logged yet. Mark items as Used or Wasted in your Pantry to track waste.',
+        claimType: 'calculated_stat',
+        toolsUsed: ['get_waste_analytics'],
+        provider: 'deterministic_rule_engine',
+        llmActive: false,
+      };
+    }
+    const counts: Record<string, number> = {};
+    wasted.forEach((w) => {
+      counts[w.itemName] = (counts[w.itemName] || 0) + 1;
+    });
+    const top = Object.entries(counts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([n, c]) => `${n} (${c}x)`)
+      .join(', ');
+    return {
+      content: `Calculated household stats: ${wasted.length} wasted event(s) and ${rescued.length} rescued item(s). ${
+        top ? `Most frequently discarded: ${top}.` : 'No wasted items logged!'
+      }`,
+      claimType: 'calculated_stat',
+      toolsUsed: ['get_waste_analytics'],
+      provider: 'deterministic_rule_engine',
+      llmActive: false,
+    };
+  }
+
+  if (ql.includes('do i need to buy') || ql.includes('already have') || ql.includes('do we need')) {
+    const stop = new Set(['do', 'i', 'need', 'to', 'buy', 'have', 'already', 'what', 'ingredients', 'we']);
+    const tokens = normalizeProductName(q)
+      .split(' ')
+      .filter((t) => t && !stop.has(t));
+    const matches = tokens.length
+      ? items.filter((i) => tokens.some((t) => normalizeProductName(i.name).includes(t)))
+      : items;
+    if (tokens.length && matches.length === 0) {
+      const target = tokens.map((t) => t[0].toUpperCase() + t.slice(1)).join(' ');
+      return {
+        content: `Verified pantry check: I did not find "${target}" in your active pantry inventory.`,
+        claimType: 'verified_household',
+        toolsUsed: ['lookup_inventory'],
+        provider: 'deterministic_rule_engine',
+        llmActive: false,
+        actionSuggestion: {
+          type: 'add_to_shopping_list',
+          label: `Add ${target} to shopping list`,
+          requiresConfirmation: true,
+          payload: { name: target, quantity: 1, unit: 'pcs', category: 'Other' },
+        },
+      };
+    }
+    return {
+      content:
+        matches.length === 0
+          ? 'Verified pantry check: Your pantry is currently empty.'
+          : `Verified pantry inventory: ${matches
+              .slice(0, 8)
+              .map((m) => `${m.name} (${m.quantity} ${m.unit}, ${m.status})`)
+              .join(', ')}.`,
+      claimType: 'verified_household',
+      toolsUsed: ['lookup_inventory'],
+      provider: 'deterministic_rule_engine',
+      llmActive: false,
+    };
+  }
+
+  if (ql.includes('cook') || ql.includes('dinner') || ql.includes('recipe') || ql.includes('meal plan') || ql.includes('without buying')) {
+    const budgetPreference = ql.includes('affordable') || ql.includes('budget') ? 'budget' : undefined;
+    const dietaryPrefs = ql.includes('vegetarian')
+      ? [...new Set([...(params.dietaryPrefs || []), 'Vegetarian'])]
+      : params.dietaryPrefs;
+    let recs = recommendRecipes(params.inventory, {
+      dietaryPrefs,
+      allergies: params.allergies,
+      householdSize: params.householdSize,
+      budgetPreference,
+    });
+    if (ql.includes('without buying')) {
+      recs = recs.filter((r) => r.missingIngredients.length === 0);
+    }
+    if (recs.length === 0) {
+      return {
+        content:
+          'No matching recipes found from your non-expired pantry stock' +
+          (ql.includes('without buying') ? ' without buying extra ingredients.' : '.'),
+        claimType: 'ai_recommendation',
+        toolsUsed: ['get_recipe_recommendations'],
+        provider: 'deterministic_rule_engine',
+        llmActive: false,
+      };
+    }
+    const top = recs.slice(0, 3);
+    const firstMissing = top[0].missingIngredients[0];
+    return {
+      content:
+        'Recommended from your non-expired pantry:\n' +
+        top
+          .map(
+            (r) =>
+              `• ${r.title} (${r.cuisine}, ${r.totalTimeMins} mins, ${r.pantryUtilizationPct}% pantry match, ${r.missingIngredients.length} missing)`
+          )
+          .join('\n'),
+      claimType: 'ai_recommendation',
+      toolsUsed: ['get_recipe_recommendations', 'lookup_meal_plan'],
+      provider: 'deterministic_rule_engine',
+      llmActive: false,
+      actionSuggestion: firstMissing
+        ? {
+            type: 'add_to_shopping_list',
+            label: `Add missing ${firstMissing.name} for ${top[0].title}`,
+            requiresConfirmation: true,
+            payload: {
+              name: firstMissing.name,
+              quantity: firstMissing.numericQuantity || 1,
+              unit: firstMissing.unit || 'pcs',
+              category: 'Other',
+            },
+          }
+        : null,
+    };
+  }
+
+  if (ql.includes('running low') || ql.includes('purchase') || ql.includes('next seven') || ql.includes('7 days') || ql.includes('shopping')) {
+    const report = computeReplenishmentPredictions(params.inventory, params.wasteHistory);
+    const pendingShop = params.shoppingList.filter((s) => !s.isCompleted);
+    if (report.predictions.length === 0 && pendingShop.length === 0) {
+      return {
+        content: `Estimated replenishment (${report.dataSufficiency} data): ${report.message}`,
+        claimType: 'estimated_prediction',
+        toolsUsed: ['get_replenishment_predictions', 'lookup_shopping_list'],
+        provider: 'deterministic_rule_engine',
+        llmActive: false,
+      };
+    }
+    const parts: string[] = [];
+    if (report.predictions.length > 0) {
+      parts.push(
+        'Estimated replenishment needs:\n' +
+          report.predictions
+            .slice(0, 4)
+            .map((p) => `• ${p.name}: ${p.prediction} (${p.confidence} confidence)`)
+            .join('\n')
+      );
+    }
+    if (pendingShop.length > 0) {
+      parts.push(`Already on your shopping list: ${pendingShop.slice(0, 5).map((s) => s.name).join(', ')}.`);
+    }
+    return {
+      content: parts.join('\n\n'),
+      claimType: 'estimated_prediction',
+      toolsUsed: ['get_replenishment_predictions', 'lookup_shopping_list'],
+      provider: 'deterministic_rule_engine',
+      llmActive: false,
+    };
+  }
+
+  const expiringCount = items.filter((i) => i.daysRemaining !== null && i.daysRemaining <= 3).length;
+  const pendingCount = params.shoppingList.filter((s) => !s.isCompleted).length;
+  return {
+    content: `Verified household summary: ${items.length} item(s) in pantry, ${expiringCount} expiring within 3 days, ${params.mealPlanItems.length} planned meal(s) this week, and ${pendingCount} pending shopping item(s).`,
+    claimType: 'verified_household',
+    toolsUsed: ['lookup_inventory', 'lookup_expiring', 'lookup_shopping_list', 'lookup_meal_plan'],
+    provider: 'deterministic_rule_engine',
+    llmActive: false,
+  };
+}
+
+export function generateDashboardInsights(
+  inventory: InventoryItem[],
+  wasteHistory: WasteHistoryItem[],
+  recipes: Recipe[],
+  predictions: PredictionReport
+): HouseholdInsightHighlight[] {
+  const highlights: HouseholdInsightHighlight[] = [];
+  const urgent = inventory
+    .map((i) => ({ ...i, ...computeDaysAndStatus(i.expiryDate) }))
+    .filter((i) => i.daysRemaining !== null && i.daysRemaining >= 0 && i.daysRemaining <= 2)
+    .sort((a, b) => (a.daysRemaining ?? 99) - (b.daysRemaining ?? 99));
+
+  if (urgent.length > 0) {
+    highlights.push({
+      id: 'insight-expiry',
+      type: 'expiry',
+      message: `${urgent[0].name} is approaching its recorded expiration date (${urgent[0].daysRemaining === 0 ? 'today' : `in ${urgent[0].daysRemaining} day(s)`}). Consider using it in tonight's meal.`,
+      basis: 'verified_household',
+      targetScreen: 'pantry',
+    });
+  }
+
+  if (recipes.length > 0) {
+    const top = recipes[0];
+    highlights.push({
+      id: 'insight-recipe',
+      type: 'recipe',
+      message: `You already have ${top.pantryUtilizationPct ?? 0}% of the ingredients needed for ${top.title}.`,
+      basis: 'calculated_stat',
+      targetScreen: 'recipes',
+    });
+  }
+
+  if (predictions.overbuyingAlerts.length > 0) {
+    highlights.push({
+      id: 'insight-overbuying',
+      type: 'overbuying',
+      message: `${predictions.overbuyingAlerts[0].name}: ${predictions.overbuyingAlerts[0].reason}`,
+      basis: 'calculated_stat',
+      targetScreen: 'insights',
+    });
+  } else if (predictions.predictions.length > 0) {
+    highlights.push({
+      id: 'insight-replenish',
+      type: 'replenishment',
+      message: `${predictions.predictions[0].name}: ${predictions.predictions[0].prediction}.`,
+      basis: 'estimated_prediction',
+      targetScreen: 'insights',
+    });
+  }
+
+  const pricedItems = inventory.filter((i) => typeof i.price === 'number' && i.price > 0);
+  if (pricedItems.length > 0) {
+    const total = Math.round(pricedItems.reduce((sum, i) => sum + (i.price || 0), 0) * 100) / 100;
+    highlights.push({
+      id: 'insight-spending',
+      type: 'spending',
+      message: `Recorded pantry value across ${pricedItems.length} priced item(s): ₹${total}.`,
+      basis: 'verified_household',
+      targetScreen: 'pantry',
+    });
+  }
+
+  return highlights;
+}
